@@ -1,0 +1,83 @@
+# Masna merge policy — example for a typical web app.
+# Commit this to each project repo at .masna/policy.yml (default branch).
+# The gate always reads it from the default branch, never from the PR,
+# and changes to .masna/** always need a human (built-in tripwire).
+version: 1
+
+# Files no rule covers get this tier. Keep it strict.
+default_tier: high
+
+# Strictest wins: if a file matches several rules it takes the riskiest tier.
+rules:
+  - name: docs
+    paths: ["docs/**", "**/*.md", "**/*.mdx"]
+    tier: low
+  - name: tests
+    paths: ["**/*.test.*", "**/*.spec.*", "**/__tests__/**", "tests/**", "e2e/**"]
+    tier: low
+  - name: copy-and-assets
+    paths: ["public/**", "**/locales/**", "**/i18n/**", "**/*.svg", "**/*.png", "**/*.webp"]
+    tier: low
+  - name: app-code
+    paths: ["src/**", "app/**", "lib/**", "components/**"]
+    # Carve out files other rules handle, so strictest-wins doesn't drag them up.
+    exclude: ["**/*.test.*", "**/*.spec.*", "**/__tests__/**", "**/*.md", "**/*.mdx", "**/locales/**", "**/i18n/**"]
+    tier: medium
+  - name: dependencies
+    paths: ["**/package.json", "**/package-lock.json", "**/pnpm-lock.yaml", "**/yarn.lock"]
+    tier: high
+
+# Tripwires: any hit means a human must review, whatever the tier.
+# Built-ins always apply too: .masna/**, CODEOWNERS, .github/workflows/**,
+# AGENTS.md, CLAUDE.md, .claude/**, .cursor/**, .codex/**, .opencode/**, opencode.json(c).
+tripwires:
+  - name: database
+    paths: ["**/migrations/**", "prisma/**", "**/*.sql", "drizzle/**"]
+    reason: schema and data changes
+  - name: auth-and-payments
+    paths: ["**/auth/**", "**/payments/**", "**/billing/**", "middleware.*", "src/middleware.*"]
+    reason: security and money paths
+  - name: secrets-and-env
+    paths: ["**/.env*", "**/secrets/**"]
+  - name: infra
+    paths: ["**/*.tf", "infra/**", "Dockerfile", "**/docker-compose*.yml", "vercel.json", "vercel.ts", "next.config.*"]
+    reason: deploy and infrastructure
+
+# Size limits only escalate: a "low" PR over 200 lines is treated as medium.
+size_limits:
+  low: { max_lines: 200, max_files: 10 }
+  medium: { max_lines: 600, max_files: 25 }
+
+# What each tier would do once the gate is enforced. high is always human.
+# In observe mode nothing is merged; this only decides the recorded verdict.
+auto_merge:
+  low: auto
+  medium: human
+
+# Auto-merge also requires green CI.
+require_checks: true
+
+# PRs from these authors always need a human.
+always_human_authors: []
+
+# Optional LLM classifier: can raise the tier, never lower it.
+llm:
+  enabled: false
+  # model: claude-sonnet-5-5
+
+# Visual check (factory pipeline only): when a task changes the UI, opens the changed screens before the review,
+# sends anything newly cut off back to be fixed, and puts before/after screenshots in the PR.
+# Uncomment to turn it on (each UI change then spends up to timeout_seconds in Docker); the test receipt and plan checklist need no setup.
+# Images go on the masna/proof branch of this repo and are removed when the task's PR closes.
+# proof:
+#   screenshots:
+#     ui_paths: ["src/app/**", "src/components/**", "app/**", "components/**", "**/*.css"]
+#     start_command: npm run dev -- --port 3000
+#     port: 3000
+#     # ready_path: /            # the page to wait for before shooting
+#     # image: mcr.microsoft.com/playwright:v1.55.0-noble
+#     # timeout_seconds: 300     # for both sides together
+
+pipeline:
+  install_command: npm install
+  test_command: npm test
