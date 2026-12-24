@@ -79,5 +79,6 @@ llm:
 #     # timeout_seconds: 300     # for both sides together
 
 pipeline:
-  install_command: npm install
-  test_command: npm test
+  # Both skip until the Python project exists (pyproject.toml).
+  install_command: "if [ -f pyproject.toml ]; then uv sync; fi"
+  test_command: "if [ -f pyproject.toml ]; then uv run pytest; fi"
