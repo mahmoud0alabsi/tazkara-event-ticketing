@@ -24,7 +24,7 @@ rules:
     exclude: ["**/*.test.*", "**/*.spec.*", "**/__tests__/**", "**/*.md", "**/*.mdx", "**/locales/**", "**/i18n/**"]
     tier: medium
   - name: dependencies
-    paths: ["**/package.json", "**/package-lock.json", "**/pnpm-lock.yaml", "**/yarn.lock"]
+    paths: ["**/package.json", "**/package-lock.json", "**/pnpm-lock.yaml", "**/yarn.lock", "**/pyproject.toml", "**/uv.lock", "**/requirements*.txt"]
     tier: high
 
 # Tripwires: any hit means a human must review, whatever the tier.
@@ -35,12 +35,12 @@ tripwires:
     paths: ["**/migrations/**", "prisma/**", "**/*.sql", "drizzle/**"]
     reason: schema and data changes
   - name: auth-and-payments
-    paths: ["**/auth/**", "**/payments/**", "**/billing/**", "middleware.*", "src/middleware.*"]
+    paths: ["**/auth/**", "**/payments/**", "**/billing/**", "middleware.*", "src/middleware.*", "**/accounts/**", "**/orders/**", "**/refunds/**", "**/permissions.py", "**/settings*.py"]
     reason: security and money paths
   - name: secrets-and-env
     paths: ["**/.env*", "**/secrets/**"]
   - name: infra
-    paths: ["**/*.tf", "infra/**", "Dockerfile", "**/docker-compose*.yml", "vercel.json", "vercel.ts", "next.config.*"]
+    paths: ["**/*.tf", "infra/**", "Dockerfile", "**/docker-compose*.yml", "**/compose*.yml", "**/compose*.yaml", "**/Dockerfile*", "**/.dockerignore", "vercel.json", "vercel.ts", "next.config.*"]
     reason: deploy and infrastructure
 
 # Size limits only escalate: a "low" PR over 200 lines is treated as medium.
