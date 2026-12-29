@@ -11,6 +11,10 @@ class User(AbstractUser):
     """A user who logs in with an email address, stored in lowercase."""
 
     username = None
+    first_name = None
+    last_name = None
+    # Long enough for any former first and last name joined by a space.
+    full_name = models.CharField(_("full name"), max_length=301, blank=True)
     email = LowercaseEmailField(
         _("email address"),
         unique=True,
@@ -30,6 +34,12 @@ class User(AbstractUser):
                 violation_error_message=_("A user with that email already exists."),
             ),
         ]
+
+    def get_full_name(self):
+        return self.full_name
+
+    def get_short_name(self):
+        return self.full_name
 
     def save(self, *args, **kwargs):
         self.email = type(self).objects.normalize_email(self.email)

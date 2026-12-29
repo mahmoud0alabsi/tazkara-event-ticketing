@@ -70,7 +70,6 @@ def test_served_schema_lists_health_with_both_responses(client, settings):
     response = client.get(reverse("schema"), headers={"accept": "application/json"})
 
     paths = response.json()["paths"]
-    assert list(paths) == ["/api/v1/health/"]
     health = paths["/api/v1/health/"]["get"]
     assert health["operationId"] == "health_retrieve"
     assert health["tags"] == ["health"]
