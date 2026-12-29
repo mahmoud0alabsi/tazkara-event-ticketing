@@ -1,4 +1,4 @@
-"""Load config.settings in a subprocess with a controlled environment."""
+"""Load a settings module in a subprocess with a controlled environment."""
 
 import json
 import os
@@ -11,12 +11,15 @@ import pytest
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 LOAD_SETTINGS = """
+import importlib
 import json
+import sys
+
 import environ
 
 environ.Env.read_env = lambda *args, **kwargs: None  # ignore any local .env
 
-from config import settings
+settings = importlib.import_module(sys.argv[1])
 
 names = [
     "SECRET_KEY", "DEBUG", "ALLOWED_HOSTS", "DATABASES", "TIME_ZONE", "USE_TZ",
@@ -29,10 +32,10 @@ print(json.dumps({name: getattr(settings, name) for name in names}, default=str)
 REQUIRED = {"SECRET_KEY": "a-key", "DATABASE_URL": "sqlite:///some.sqlite3"}
 
 
-def load_settings(variables):
+def load_settings(variables, module="config.settings"):
     inherited = {k: os.environ[k] for k in ("PATH", "SYSTEMROOT") if k in os.environ}
     return subprocess.run(
-        [sys.executable, "-c", LOAD_SETTINGS],
+        [sys.executable, "-c", LOAD_SETTINGS, module],
         cwd=BASE_DIR,
         env={**inherited, **variables},
         capture_output=True,
@@ -40,8 +43,8 @@ def load_settings(variables):
     )
 
 
-def loaded(variables):
-    result = load_settings(variables)
+def loaded(variables, module="config.settings"):
+    result = load_settings(variables, module)
     assert result.returncode == 0, result.stderr
     return json.loads(result.stdout)
 
@@ -121,3 +124,46 @@ def test_values_come_from_environment():
     database = settings["DATABASES"]["default"]
     assert database["ENGINE"] == "django.db.backends.sqlite3"
     assert database["NAME"] == "from-env.sqlite3"
+
+
+@pytest.mark.parametrize(
+    "variables",
+    [
+        {},
+        {"TEST_DATABASE_URL": "", "TEST_REDIS_URL": ""},
+        # A developer's own services must not be picked up.
+        {
+            "DATABASE_URL": "postgres://someone:a-password@db:5432/tickets",
+            "REDIS_URL": "redis://elsewhere:6380/1",
+        },
+    ],
+    ids=["unset", "blank", "shell-urls-ignored"],
+)
+def test_test_settings_fall_back_to_sqlite_and_default_redis(variables):
+    settings = loaded(variables, "tests.settings")
+
+    database = settings["DATABASES"]["default"]
+    assert database["ENGINE"] == "django.db.backends.sqlite3"
+    assert database["NAME"] == ":memory:"
+    assert settings["REDIS_URL"] == "redis://localhost:6379/0"
+
+
+def test_test_database_url_selects_postgresql():
+    url = "postgres://someone:a-password@db:5432/tickets"
+
+    settings = loaded({"TEST_DATABASE_URL": url}, "tests.settings")
+
+    database = settings["DATABASES"]["default"]
+    assert database["ENGINE"] == "django.db.backends.postgresql"
+    assert database["HOST"] == "db"
+    assert database["NAME"] == "tickets"
+
+
+def test_test_redis_url_sets_redis_broker_and_result_backend():
+    url = "redis://elsewhere:6380/1"
+
+    settings = loaded({"TEST_REDIS_URL": url}, "tests.settings")
+
+    assert settings["REDIS_URL"] == url
+    assert settings["CELERY_BROKER_URL"] == url
+    assert settings["CELERY_RESULT_BACKEND"] == url

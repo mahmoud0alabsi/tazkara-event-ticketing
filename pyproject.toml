@@ -16,12 +16,20 @@ dependencies = [
 dev = [
     "pytest>=8",
     "pytest-django>=4.14.0",
+    "ruff>=0.17.8,<0.18",
 ]
 
 [tool.uv]
 package = false
 
 [tool.pytest.ini_options]
-addopts = "--ds=tests.settings"
+addopts = "--ds=tests.settings -rs"
 testpaths = ["tests"]
 pythonpath = ["."]
+
+[tool.ruff]
+extend-exclude = ["**/migrations"]
+
+[tool.ruff.lint]
+# Set explicitly, so that upgrading Ruff does not change the rules.
+select = ["E4", "E7", "E9", "F", "I"]
