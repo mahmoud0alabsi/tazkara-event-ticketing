@@ -7,6 +7,7 @@ from django.db import IntegrityError, transaction
 from django.utils.http import urlsafe_base64_decode
 from rest_framework import serializers
 from rest_framework.exceptions import AuthenticationFailed
+from rest_framework_simplejwt.authentication import JWTAuthentication
 from rest_framework_simplejwt.serializers import (
     PasswordField,
     TokenObtainPairSerializer,
@@ -16,6 +17,7 @@ from rest_framework_simplejwt.token_blacklist.models import (
     BlacklistedToken,
     OutstandingToken,
 )
+from rest_framework_simplejwt.tokens import AccessToken
 
 from .models import User
 
@@ -81,12 +83,16 @@ class LoginSerializer(TokenObtainPairSerializer):
 class RefreshSerializer(TokenRefreshSerializer):
     def validate(self, attrs):
         try:
-            return super().validate(attrs)
+            data = super().validate(attrs)
         except User.DoesNotExist as error:
             # simplejwt lets this through, which would be a server error.
             raise AuthenticationFailed(
                 self.error_messages["no_active_account"], "no_active_account"
             ) from error
+        # simplejwt does not check for a changed password here. Refuse the new
+        # access token on the same grounds as any request made with it would be.
+        JWTAuthentication().get_user(AccessToken(data["access"]))
+        return data
 
 
 class RefreshTokenSerializer(serializers.Serializer):

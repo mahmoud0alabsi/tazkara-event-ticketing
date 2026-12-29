@@ -154,6 +154,8 @@ REST_FRAMEWORK = {
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=15),
     "REFRESH_TOKEN_LIFETIME": timedelta(days=7),
+    # A token stops working once the password it was issued under is changed.
+    "CHECK_REVOKE_TOKEN": True,
 }
 
 # Origins of front ends that may call the API from a browser, such as

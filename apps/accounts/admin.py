@@ -1,9 +1,13 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as DjangoUserAdmin
 from django.utils.translation import gettext_lazy as _
+from rest_framework_simplejwt.token_blacklist.models import OutstandingToken
 
 from .forms import UserChangeForm, UserCreationForm
 from .models import User
+
+# Its page shows whole refresh tokens, which anyone viewing it could then use.
+admin.site.unregister(OutstandingToken)
 
 
 @admin.register(User)

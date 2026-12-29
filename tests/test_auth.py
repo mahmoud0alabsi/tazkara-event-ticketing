@@ -6,10 +6,11 @@ import pytest
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 from django.urls import reverse
+from rest_framework_simplejwt.token_blacklist.models import OutstandingToken
 from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
 
 from apps.accounts.models import User
-from apps.accounts.serializers import RegisterSerializer
+from apps.accounts.serializers import LoginSerializer, RegisterSerializer
 
 pytestmark = pytest.mark.django_db
 
@@ -164,6 +165,66 @@ def test_refresh_is_refused_for_a_gone_user(client, user, change):
 
     assert response.status_code == 401
     assert set(response.json()) == {"code", "detail", "fields"}
+
+
+def change_password(user):
+    user = User.objects.get(pk=user.pk)
+    user.set_password("another-Long-passphrase-43")
+    user.save()
+
+
+def assert_refused(client, tokens):
+    assert me(client, tokens["access"]).status_code == 401
+    response = post(client, "auth-refresh", {"refresh": tokens["refresh"]})
+    assert response.status_code == 401
+    assert set(response.json()) == {"code", "detail", "fields"}
+
+
+def test_a_password_change_ends_earlier_sessions(client, user):
+    tokens = log_in(client).json()
+
+    change_password(user)
+
+    assert_refused(client, tokens)
+
+
+def test_an_admin_password_change_ends_earlier_sessions(client, admin_client, user):
+    tokens = log_in(client).json()
+
+    response = admin_client.post(
+        reverse("admin:auth_user_password_change", args=[user.pk]),
+        {
+            "usable_password": "true",
+            "password1": "another-Long-passphrase-43",
+            "password2": "another-Long-passphrase-43",
+        },
+    )
+
+    assert response.status_code == 302
+    assert_refused(client, tokens)
+
+
+def test_a_password_change_during_login_refuses_its_tokens(client, user, monkeypatch):
+    def get_token(cls, authenticated):
+        # After the old password was accepted, before the token exists.
+        change_password(authenticated)
+        return RefreshToken.for_user(authenticated)
+
+    monkeypatch.setattr(LoginSerializer, "get_token", classmethod(get_token))
+
+    response = log_in(client)
+
+    assert response.status_code == 200
+    assert_refused(client, response.json())
+
+
+def test_admin_does_not_show_refresh_tokens(client, admin_client, user):
+    log_in(client)
+    pk = OutstandingToken.objects.get().pk
+
+    for path in ("", f"{pk}/change/"):
+        url = f"/admin/token_blacklist/outstandingtoken/{path}"
+        assert admin_client.get(url).status_code == 404
 
 
 @pytest.mark.parametrize("authorization", [None, "Bearer nonsense", "Bearer a b"])

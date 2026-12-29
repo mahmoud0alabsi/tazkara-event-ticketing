@@ -125,8 +125,10 @@ All paths are under `/api/v1/auth/` and take JSON.
   only for `/admin/` and the docs.
 - A missing or invalid token gives 401. Access tokens last 15 minutes, refresh
   tokens 7 days.
-- Logout and password reset blacklist refresh tokens. Access tokens already
-  issued keep working until they expire, up to 15 minutes later.
+- Logout blacklists the refresh token. Access tokens already issued keep working
+  until they expire, up to 15 minutes later.
+- Any password change, by reset or in `/admin/`, ends the user's sessions: their
+  access and refresh tokens are refused at once.
 - The reset email links to `FRONTEND_URL/reset-password?uid=...&token=...`. The
   front end posts both values with the new password. A link works once and
   expires after 1 hour.
