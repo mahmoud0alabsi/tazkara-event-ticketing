@@ -1,0 +1,85 @@
+openapi: 3.0.3
+info:
+  title: Tazkara API
+  version: 1.0.0
+  description: API of the Tazkara event ticketing system.
+paths:
+  /api/v1/health/:
+    get:
+      operationId: health_retrieve
+      description: Public health check. Returns 503 if the database or Redis is down.
+      tags:
+      - health
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+          description: ''
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+          description: ''
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+components:
+  schemas:
+    Health:
+      type: object
+      description: State of the application and the services it needs.
+      properties:
+        status:
+          allOf:
+          - $ref: '#/components/schemas/ServiceStatus'
+          description: |-
+            ok only if every service is ok.
+
+            * `ok` - Ok
+            * `unavailable` - Unavailable
+        database:
+          $ref: '#/components/schemas/ServiceStatus'
+        redis:
+          $ref: '#/components/schemas/ServiceStatus'
+      required:
+      - database
+      - redis
+      - status
+    ServiceStatus:
+      enum:
+      - ok
+      - unavailable
+      type: string
+      description: |-
+        * `ok` - Ok
+        * `unavailable` - Unavailable
+    Error:
+      type: object
+      description: The body of an API error.
+      properties:
+        code:
+          type: string
+          description: Machine-readable, such as invalid or not_found.
+        detail:
+          type: string
+          description: Human-readable message.
+        fields:
+          type: object
+          description: Messages for each invalid field, keyed by its path, such as
+            items.0.price. Empty unless the code is invalid.
+          additionalProperties:
+            type: array
+            items:
+              type: string
+      required:
+      - code
+      - detail
+      - fields

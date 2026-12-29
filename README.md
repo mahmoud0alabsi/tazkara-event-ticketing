@@ -64,9 +64,54 @@ The health check returns 503 unless Redis is running at `REDIS_URL`.
 - Health check: <http://127.0.0.1:8000/api/v1/health/> returns
   `{"status": "ok", "database": "ok", "redis": "ok"}`, or 503 with
   `"unavailable"` for whatever is down.
+- API docs (Swagger UI): <http://127.0.0.1:8000/api/v1/docs/>
+- OpenAPI schema: <http://127.0.0.1:8000/api/v1/schema/>
 - Admin panel: <http://127.0.0.1:8000/admin/>
 
 Email addresses are not case-sensitive and are stored in lowercase.
+
+## API
+
+### Schema and docs
+
+The schema is generated from the code. The docs and the schema are public when
+`DEBUG` is true. Otherwise only staff can see them: sign in at `/admin/` first.
+With `DEBUG` false the project does not yet serve static files, so Swagger UI
+needs them served separately.
+
+[`openapi.yaml`](openapi.yaml) is a committed copy of the schema. Never edit it
+by hand. After changing the API, regenerate it and commit the result:
+
+```sh
+uv run python manage.py spectacular --validate --fail-on-warn --file openapi.yaml --settings=tests.settings
+```
+
+The command fails on any schema warning, and the tests fail if the file is out
+of date.
+
+### Using the API from a front end
+
+- Build against `openapi.yaml`, or generate a typed client from it. Each
+  endpoint has a tag and a stable operation id, such as `health_retrieve`.
+- Set the front end's origin in `CORS_ALLOWED_ORIGINS`, for example
+  `CORS_ALLOWED_ORIGINS=http://localhost:3000`, then restart the server (with
+  Docker, run `docker compose up -d` again). Separate several with commas. An
+  origin is the scheme, host and port, with no path or trailing slash.
+- CORS applies to `/api/` only, and cookies are not allowed across origins, so a
+  front end on another origin cannot use session sign-in.
+
+### Errors
+
+API errors have one shape, the `Error` component in the schema:
+
+```json
+{"code": "invalid", "detail": "Invalid input.", "fields": {"items.0.price": ["A valid number is required."]}}
+```
+
+`fields` is empty unless `code` is `invalid`. Errors that belong to no field are
+under `non_field_errors`. Two responses differ: the health check's 503 is its
+status report, and an unknown URL or an unhandled server error returns Django's
+HTML page.
 
 ## Configuration
 
@@ -82,6 +127,7 @@ in the environment take precedence.
 | `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | Docker only | none | PostgreSQL in Compose. |
 | `DEBUG` | no | `false` | `.env.example` turns it on for local development. |
 | `ALLOWED_HOSTS` | no | empty | Comma-separated host names. |
+| `CORS_ALLOWED_ORIGINS` | no | empty | Comma-separated origins of front ends that may call the API. |
 
 A `$` in `.env` is expanded by Compose, so put a value containing one in single
 quotes.

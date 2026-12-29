@@ -19,6 +19,8 @@ jobs:
       - run: uv run ruff check
       - run: uv run ruff format --check
       - run: uv run python manage.py makemigrations --check --settings=tests.settings
+      - run: uv run python manage.py spectacular --validate --fail-on-warn --file openapi.yaml --settings=tests.settings
+      - run: git diff --exit-code -- openapi.yaml
   test:
     runs-on: ubuntu-latest
     services:
