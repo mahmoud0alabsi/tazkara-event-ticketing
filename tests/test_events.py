@@ -1,10 +1,12 @@
 """Organizers' draft events, and the categories and venues they choose from."""
 
+import json
 from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
 import yaml
+from django.db import IntegrityError
 from django.db.models import ProtectedError
 from django.urls import reverse
 from django.utils import timezone
@@ -274,6 +276,34 @@ def test_moving_to_a_smaller_venue_is_checked(client, owner, event):
     assert response.status_code == 200
 
 
+@pytest.mark.parametrize("value", ["1e999", "-1e999", "1e300"])
+@pytest.mark.parametrize("name", ["category", "venue"])
+def test_an_overflowing_category_or_venue_is_rejected(
+    client, owner, body, event, name, value
+):
+    # Raw JSON, as json.dumps would write infinity as the refused Infinity.
+    headers = {"authorization": f"Bearer {AccessToken.for_user(owner)}"}
+    before = stored(event)
+
+    created = client.post(
+        reverse(LIST),
+        data=json.dumps({**body, name: "?"}).replace('"?"', value),
+        content_type="application/json",
+        headers=headers,
+    )
+    edited = client.patch(
+        reverse(DETAIL, kwargs={"pk": event.pk}),
+        data=f'{{"{name}": {value}}}',
+        content_type="application/json",
+        headers=headers,
+    )
+
+    assert_field_error(created, name)
+    assert_field_error(edited, name)
+    assert Event.objects.count() == 1
+    assert stored(event) == before
+
+
 @pytest.mark.parametrize("name", ["category", "venue"])
 def test_an_unknown_category_or_venue_is_rejected(client, owner, body, name):
     assert_field_error(create(client, owner, {**body, name: 10**9}), name)
@@ -321,6 +351,27 @@ def test_withdrawing_an_approval_keeps_the_events(client, owner, admin, event):
     for row in (owner, event.category, event.venue):
         with pytest.raises(ProtectedError):
             row.delete()
+
+
+@pytest.mark.parametrize(
+    ("fields", "constraint"),
+    [
+        ({"end": timedelta(0)}, "events_event_end_after_start"),
+        ({"end": timedelta(hours=-1)}, "events_event_end_after_start"),
+        ({"capacity": 0}, "events_event_capacity_positive"),
+    ],
+    ids=["end-equal", "end-before", "capacity-zero"],
+)
+def test_the_database_refuses_an_invalid_event(
+    owner, category, venue, fields, constraint
+):
+    start = in_days(30)
+    values = {"start": start, **fields}
+    if "end" in values:
+        values["end"] = start + values["end"]
+
+    with pytest.raises(IntegrityError, match=constraint):
+        make_event(owner, category, venue, **values)
 
 
 def test_categories_are_listed_by_name(client, owner):

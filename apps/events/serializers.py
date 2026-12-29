@@ -23,7 +23,19 @@ class OffsetDateTimeField(serializers.DateTimeField):
         return super().enforce_timezone(value)
 
 
+class IdField(serializers.PrimaryKeyRelatedField):
+    """A related id that reports an infinite number instead of failing on it."""
+
+    def to_internal_value(self, data):
+        try:
+            return super().to_internal_value(data)
+        except OverflowError:
+            # JSON reads 1e999 as infinity, which DRF does not catch.
+            self.fail("incorrect_type", data_type=type(data).__name__)
+
+
 class EventSerializer(serializers.ModelSerializer):
+    serializer_related_field = IdField
     start = OffsetDateTimeField()
     end = OffsetDateTimeField()
     capacity = serializers.IntegerField(min_value=1, max_value=MAX_CAPACITY)
