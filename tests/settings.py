@@ -9,5 +9,7 @@ os.environ["SECRET_KEY"] = "test-only-secret-key-not-used-anywhere-else-01234567
 os.environ["DEBUG"] = "false"
 os.environ["ALLOWED_HOSTS"] = "localhost,127.0.0.1"
 os.environ["DATABASE_URL"] = "sqlite://:memory:"
+os.environ["REDIS_URL"] = "redis://localhost:6379/0"
+os.environ["CELERY_TASK_ALWAYS_EAGER"] = "true"
 
 from config.settings import *  # noqa: E402,F403

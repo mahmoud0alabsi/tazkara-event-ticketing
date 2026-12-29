@@ -1,14 +1,53 @@
 # tazkara-event-ticketing
 
-Django 5.2 LTS and Django REST Framework on Python 3.13, with SQLite.
+Django 5.2 LTS and Django REST Framework on Python 3.13, with PostgreSQL, Redis
+and Celery in Docker Compose. Outside Docker it uses SQLite.
 
-## Requirements
+## Run with Docker
 
-[uv](https://docs.astral.sh/uv/). It installs Python 3.13 if you don't have it.
+Needs Docker with Compose. From the repository root:
 
-## Getting started
+```sh
+cp .env.example .env    # only if you have no .env yet
+docker compose up
+```
 
-Run these from the repository root:
+This starts `web`, `db` (PostgreSQL), `redis`, `worker` (Celery) and `beat`
+(Celery scheduler), and applies migrations. It is for local development only.
+
+If you have [uv](https://docs.astral.sh/uv/), create `.env` with
+`uv run python scripts/create_env.py` instead, which generates a random
+`SECRET_KEY`. With a blank key, Compose uses a fixed, public fallback that must
+never be used for a deployment.
+
+An `.env` created before Docker support needs the three `POSTGRES_*` lines from
+`.env.example`.
+
+| Task | Command |
+| --- | --- |
+| Start in the background | `docker compose up -d` |
+| Rebuild after changing code or dependencies | `docker compose up --build` |
+| Stop, keeping the data | `docker compose down` |
+| Stop and **delete the database** | `docker compose down --volumes` |
+| Apply migrations | `docker compose exec web python manage.py migrate` |
+| Create a superuser | `docker compose exec web python manage.py createsuperuser` |
+| View logs | `docker compose logs -f` (or add a service name, such as `worker`) |
+
+The code is copied into the image, so changes need a rebuild.
+
+To check that the worker runs, open a shell with
+`docker compose exec web python manage.py shell`, then:
+
+```python
+from apps.core.tasks import ping
+
+ping.delay().get(timeout=10)  # 'pong'
+```
+
+## Run without Docker
+
+Needs [uv](https://docs.astral.sh/uv/). It installs Python 3.13 if you don't
+have it.
 
 ```sh
 uv sync                                    # install dependencies
@@ -18,7 +57,13 @@ uv run python manage.py createsuperuser    # log in with an email address
 uv run python manage.py runserver
 ```
 
-- Health check: <http://127.0.0.1:8000/api/v1/health/> returns `{"status": "ok"}`
+The health check returns 503 unless Redis is running at `REDIS_URL`.
+
+## Using the app
+
+- Health check: <http://127.0.0.1:8000/api/v1/health/> returns
+  `{"status": "ok", "database": "ok", "redis": "ok"}`, or 503 with
+  `"unavailable"` for whatever is down.
 - Admin panel: <http://127.0.0.1:8000/admin/>
 
 Email addresses are not case-sensitive and are stored in lowercase.
@@ -31,9 +76,15 @@ in the environment take precedence.
 | Variable | Required | Default | Meaning |
 | --- | --- | --- | --- |
 | `SECRET_KEY` | yes | none | Django secret key. Use a different one in each environment. |
-| `DATABASE_URL` | yes | none | For example `sqlite:///db.sqlite3`. |
+| `DATABASE_URL` | no | `sqlite:///db.sqlite3` | Database. Set by Compose in Docker. |
+| `REDIS_URL` | no | `redis://localhost:6379/0` | Celery broker and result backend. Set by Compose in Docker. |
+| `CELERY_TASK_ALWAYS_EAGER` | no | `false` | Run tasks in-process, without a worker. Used by tests. |
+| `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | Docker only | none | PostgreSQL in Compose. |
 | `DEBUG` | no | `false` | `.env.example` turns it on for local development. |
 | `ALLOWED_HOSTS` | no | empty | Comma-separated host names. |
+
+A `$` in `.env` is expanded by Compose, so put a value containing one in single
+quotes.
 
 The script never overwrites an existing `.env`. Changing `SECRET_KEY` on a
 running site signs everyone out and invalidates password reset links.
