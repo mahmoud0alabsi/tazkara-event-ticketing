@@ -118,7 +118,7 @@ All paths are under `/api/v1/auth/` and take JSON.
 | `POST logout/` | `refresh` | 204 |
 | `POST password-reset/` | `email` | 204, whether or not the account exists |
 | `POST password-reset/confirm/` | `uid`, `token`, `new_password` | 204 |
-| `GET me/` | none | 200 with `id`, `email`, `full_name` |
+| `GET me/` | none | 200 with `id`, `email`, `full_name`, `organizer_status` |
 
 - Send the access token as `Authorization: Bearer <access>`. In Swagger UI,
   paste it under **Authorize**. Session sign-in is not accepted by the API; it is
@@ -136,6 +136,43 @@ All paths are under `/api/v1/auth/` and take JSON.
   reset (request and confirm together) 5 an hour. Over the limit gives 429.
 - Expired tokens stay in the database until you run
   `uv run python manage.py flushexpiredtokens`. Nothing schedules it yet.
+
+### Organizers
+
+A signed-in user applies to be an organizer, and an admin (any active user with
+`is_staff`) approves or rejects the application. All paths are under `/api/v1/`.
+
+| Endpoint | Who | Body | Success |
+| --- | --- | --- | --- |
+| `POST organizer-application/` | signed in | `organization_name`, `contact_email`, `contact_phone` | 201 with the application |
+| `GET organizer-application/` | signed in | none | 200 with your application, 404 if none |
+| `GET admin/organizer-applications/?status=` | admin | none | 200, paginated, oldest first |
+| `POST admin/organizer-applications/{id}/approve/` | admin | none | 200 with the application |
+| `POST admin/organizer-applications/{id}/reject/` | admin | `rejection_reason` | 200 with the application |
+
+- `organizer_status` in `GET auth/me/` is `pending`, `approved` or `rejected`,
+  or `null` for a user who never applied. Only `approved` users are organizers.
+- A rejected application can be resubmitted, which makes it pending again and
+  clears the old decision. Applying while pending or approved gives 409.
+- Only a pending application can be decided. Otherwise the answer is 409.
+- Applicants see the decision time and rejection reason, not who decided.
+- Each decision is emailed to the account's address, not `contact_email`. The
+  Celery worker sends it. If it cannot be queued, the decision still stands and
+  the error is logged.
+
+In `/admin/`, under **Organizer applications**:
+
+- Select rows and run **Approve selected applications** or **Reject selected
+  applications**. Rejecting asks for one reason, used for all selected rows.
+  Rows already decided are skipped. Any staff user who can open the list can
+  run these.
+- Adding, editing and deleting need the usual Django permissions. A new
+  application is pending, and only the organization name and contact details can
+  be edited.
+- A decision cannot be reversed. Deleting the application is the only way to
+  withdraw an approval. It removes the record and sends no email.
+- A staff user who has decided an application cannot be deleted, only
+  deactivated.
 
 ### Errors
 

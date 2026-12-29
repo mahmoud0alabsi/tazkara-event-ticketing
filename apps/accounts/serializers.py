@@ -19,6 +19,8 @@ from rest_framework_simplejwt.token_blacklist.models import (
 )
 from rest_framework_simplejwt.tokens import AccessToken
 
+from apps.organizers.models import OrganizerStatus
+
 from .models import User
 
 EMAIL_TAKEN = "A user with that email already exists."
@@ -44,6 +46,18 @@ class UserSerializer(serializers.ModelSerializer):
         model = User
         fields = ["id", "email", "full_name"]
         read_only_fields = fields
+
+
+class MeSerializer(UserSerializer):
+    organizer_status = serializers.ChoiceField(
+        choices=OrganizerStatus.choices,
+        read_only=True,
+        allow_null=True,
+        help_text="null if the user never applied to be an organizer.",
+    )
+
+    class Meta(UserSerializer.Meta):
+        fields = [*UserSerializer.Meta.fields, "organizer_status"]
 
 
 class RegisterSerializer(serializers.Serializer):

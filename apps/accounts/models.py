@@ -35,6 +35,19 @@ class User(AbstractUser):
             ),
         ]
 
+    @property
+    def organizer_status(self):
+        """Status of the organizer application, or None if the user never applied."""
+        application = getattr(self, "organizer_profile", None)
+        return application.status if application else None
+
+    @property
+    def is_organizer(self):
+        # Imported late: that app builds on this one.
+        from apps.organizers.models import OrganizerStatus
+
+        return self.organizer_status == OrganizerStatus.APPROVED
+
     def get_full_name(self):
         return self.full_name
 
