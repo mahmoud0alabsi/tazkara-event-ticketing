@@ -3,8 +3,10 @@
 from django.http import Http404
 from drf_spectacular.utils import OpenApiResponse, extend_schema, extend_schema_view
 from rest_framework import generics, status
-from rest_framework.permissions import IsAdminUser
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+
+from apps.core.permissions import IsAdmin
 
 from . import services
 from .models import OrganizerProfile
@@ -29,6 +31,7 @@ ALREADY_DECIDED = _error("The application is not pending.")
 class OrganizerApplicationView(generics.GenericAPIView):
     """The signed-in user's application to be an organizer."""
 
+    permission_classes = [IsAuthenticated]
     serializer_class = OrganizerApplicationSerializer
 
     @extend_schema(
@@ -73,7 +76,7 @@ class OrganizerApplicationView(generics.GenericAPIView):
 class AdminApplicationListView(generics.ListAPIView):
     """List organizer applications, oldest first."""
 
-    permission_classes = [IsAdminUser]
+    permission_classes = [IsAdmin]
     serializer_class = AdminOrganizerApplicationSerializer
     queryset = OrganizerProfile.objects.select_related("user").order_by(
         "submitted_at", "pk"
@@ -88,7 +91,7 @@ class AdminApplicationListView(generics.ListAPIView):
 class AdminApproveView(generics.GenericAPIView):
     """Approve a pending application."""
 
-    permission_classes = [IsAdminUser]
+    permission_classes = [IsAdmin]
     serializer_class = AdminOrganizerApplicationSerializer
 
     @extend_schema(
@@ -113,7 +116,7 @@ class AdminApproveView(generics.GenericAPIView):
 class AdminRejectView(generics.GenericAPIView):
     """Reject a pending application, giving a reason."""
 
-    permission_classes = [IsAdminUser]
+    permission_classes = [IsAdmin]
     serializer_class = RejectApplicationSerializer
 
     @extend_schema(

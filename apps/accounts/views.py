@@ -5,7 +5,7 @@ The public views authenticate nobody, so a stale token cannot block them.
 
 from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework import generics, status
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework_simplejwt.views import (
@@ -61,6 +61,7 @@ class RegisterView(PublicView):
 class LoginView(TokenObtainPairView):
     """Exchange an email and password for an access and a refresh token."""
 
+    permission_classes = [AllowAny]
     serializer_class = LoginSerializer
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "login"
@@ -77,11 +78,14 @@ class LoginView(TokenObtainPairView):
 class RefreshView(TokenRefreshView):
     """Get a new access token with a refresh token."""
 
+    permission_classes = [AllowAny]
     serializer_class = RefreshSerializer
 
 
 class LogoutView(TokenBlacklistView):
     """Make a refresh token unusable."""
+
+    permission_classes = [AllowAny]
 
     @extend_schema(
         operation_id="auth_logout",
@@ -134,6 +138,7 @@ class PasswordResetConfirmView(PublicView):
 class MeView(generics.GenericAPIView):
     """The signed-in user."""
 
+    permission_classes = [IsAuthenticated]
     serializer_class = MeSerializer
 
     @extend_schema(operation_id="auth_me", tags=["auth"])

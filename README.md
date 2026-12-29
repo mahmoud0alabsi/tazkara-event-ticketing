@@ -174,6 +174,27 @@ In `/admin/`, under **Organizer applications**:
 - A staff user who has decided an application cannot be deleted, only
   deactivated.
 
+### Roles and permissions
+
+The rules are in [`apps/core/permissions.py`](apps/core/permissions.py). Roles
+come from the user's record in the database, never from the request.
+
+| Role | Who | Rule for a view |
+| --- | --- | --- |
+| Attendee | every signed-in user | `IsAuthenticated` |
+| Organizer | a user with an approved application | `IsApprovedOrganizer` |
+| Door staff | assigned per event | not built yet |
+| Admin | any active user with `is_staff` | `IsAdmin` |
+
+- Admins pass every rule, including `IsApprovedOrganizer` without an application.
+- Every API view sets `permission_classes`, with `AllowAny` for a public one.
+- For objects with an owner, subclass `IsOwner` and set `owner_field`. Anyone
+  else gets 404. A list view must also filter with the subclass's `scope()`, and
+  needs its own test for that.
+- Every new route and method needs a row in `MATRIX` in
+  [`tests/roles.py`](tests/roles.py), giving the status for `anonymous`,
+  `attendee`, `organizer` and `admin`. The tests fail without it.
+
 ### Errors
 
 API errors have one shape, the `Error` component in the schema:
