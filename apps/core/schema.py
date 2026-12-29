@@ -1,5 +1,7 @@
 """Additions to the generated OpenAPI schema."""
 
+from drf_spectacular.drainage import warn
+
 ERROR_SCHEMA = {
     "type": "object",
     "description": "The body of an API error.",
@@ -27,6 +29,8 @@ HTTP_METHODS = {"get", "put", "post", "delete", "options", "head", "patch", "tra
 def add_error_response(result, generator, request, public):
     """Make the shared Error component the default response of every operation."""
     schemas = result.setdefault("components", {}).setdefault("schemas", {})
+    if schemas.get("Error", ERROR_SCHEMA) != ERROR_SCHEMA:
+        warn('The component name "Error" is reserved. Rename the serializer using it.')
     schemas["Error"] = ERROR_SCHEMA
     error_response = {
         "description": "Error",

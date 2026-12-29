@@ -54,6 +54,16 @@ def test_paths_outside_the_api_get_no_cors_headers(client, settings):
     assert ALLOW_ORIGIN not in response
 
 
+def test_responses_from_other_middleware_get_cors_headers(client, settings):
+    settings.CORS_ALLOWED_ORIGINS = [LISTED]
+    settings.SECURE_SSL_REDIRECT = True  # SecurityMiddleware answers the request
+
+    response = client.get("/api/v1/health/", headers={"origin": LISTED})
+
+    assert response.status_code == 301
+    assert response[ALLOW_ORIGIN] == LISTED
+
+
 @pytest.mark.parametrize(
     ("value", "origins"),
     [

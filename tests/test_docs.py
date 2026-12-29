@@ -8,6 +8,7 @@ from django.core.management import call_command
 from django.urls import reverse
 
 from apps.accounts.models import User
+from apps.core import schema as core_schema
 
 COMMITTED = Path(__file__).resolve().parent.parent / "openapi.yaml"
 DOCS_ROUTES = ["docs", "schema"]
@@ -89,6 +90,25 @@ def test_every_operation_has_a_tag_and_a_unique_id(operations):
 
     assert len(ids) == len(set(ids))
     assert all(operation["tags"] for operation in operations)
+
+
+@pytest.mark.parametrize(
+    ("schemas", "warned"),
+    [
+        ({}, False),
+        ({"Error": core_schema.ERROR_SCHEMA}, False),
+        ({"Error": {"type": "object"}}, True),
+    ],
+    ids=["absent", "same", "different"],
+)
+def test_another_error_component_is_not_replaced_silently(monkeypatch, schemas, warned):
+    warnings = []
+    monkeypatch.setattr(core_schema, "warn", warnings.append)
+    result = {"paths": {}, "components": {"schemas": dict(schemas)}}
+
+    core_schema.add_error_response(result, None, None, True)
+
+    assert bool(warnings) is warned
 
 
 def test_every_operation_uses_the_shared_error(generated, operations):
