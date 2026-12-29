@@ -73,6 +73,7 @@ INSTALLED_APPS = [
     "apps.core",
     "apps.accounts",
     "apps.organizers",
+    "apps.events",
 ]
 
 MIDDLEWARE = [
@@ -182,6 +183,7 @@ SPECTACULAR_SETTINGS = {
     "SWAGGER_UI_DIST": "SIDECAR",
     "SWAGGER_UI_FAVICON_HREF": "SIDECAR",
     "ENUM_NAME_OVERRIDES": {
+        "EventStatus": "apps.events.models.EventStatus",
         "OrganizerStatus": "apps.organizers.models.OrganizerStatus",
         "ServiceStatus": "apps.core.serializers.ServiceStatus",
     },

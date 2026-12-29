@@ -5,6 +5,7 @@ A new endpoint needs a row in MATRIX for each of its methods, or a test fails.
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import timedelta
 from itertools import count
 
 from django.contrib.auth.tokens import default_token_generator
@@ -16,6 +17,7 @@ from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from apps.accounts.models import User
+from apps.events.models import Category, Event, Venue
 from apps.organizers import services
 from apps.organizers.models import OrganizerProfile, OrganizerStatus
 
@@ -179,6 +181,31 @@ def _pending_application():
     return {"pk": services.apply(_new_user(), **DETAILS).pk}
 
 
+def _event_fields():
+    """A valid body for a new event, with a new category and venue."""
+    number = next(_numbers)
+    start = timezone.now() + timedelta(days=30)
+    venue = Venue.objects.create(
+        name=f"Hall {number}", address="1 Nile St", city="Cairo", capacity=100
+    )
+    return {
+        "title": "Launch night",
+        "category": Category.objects.create(name=f"Music {number}").pk,
+        "venue": venue.pk,
+        "start": start.isoformat(),
+        "end": (start + timedelta(hours=2)).isoformat(),
+        "capacity": 50,
+    }
+
+
+def _someone_elses_event():
+    fields = _event_fields()
+    fields["category_id"] = fields.pop("category")
+    fields["venue_id"] = fields.pop("venue")
+    organizer = make_user("organizer")
+    return {"pk": Event.objects.create(organizer=organizer, **fields).pk}
+
+
 MATRIX = [
     Endpoint("health", "get", _everyone(200)),
     Endpoint("schema", "get", DOCS),
@@ -208,4 +235,27 @@ MATRIX = [
         kwargs=_pending_application,
         data={"rejection_reason": "Too vague"},
     ),
+    Endpoint("organizer-event-list", "get", _expect(401, 403, 200, 200)),
+    Endpoint(
+        "organizer-event-list",
+        "post",
+        _expect(401, 403, 201, 403),
+        data=_event_fields,
+    ),
+    # The event is another organizer's, so the organizer here gets 404.
+    Endpoint(
+        "organizer-event-detail",
+        "get",
+        _expect(401, 403, 404, 200),
+        kwargs=_someone_elses_event,
+    ),
+    Endpoint(
+        "organizer-event-detail",
+        "patch",
+        _expect(401, 403, 404, 200),
+        kwargs=_someone_elses_event,
+        data={"title": "Renamed"},
+    ),
+    Endpoint("organizer-category-list", "get", _expect(401, 403, 200, 200)),
+    Endpoint("organizer-venue-list", "get", _expect(401, 403, 200, 200)),
 ]

@@ -174,6 +174,40 @@ In `/admin/`, under **Organizer applications**:
 - A staff user who has decided an application cannot be deleted, only
   deactivated.
 
+### Events and venues
+
+An approved organizer creates and edits draft events. All paths are under
+`/api/v1/organizer/`.
+
+| Endpoint | Who | Body | Success |
+| --- | --- | --- | --- |
+| `GET events/` | organizer, admin | none | 200, paginated, earliest start first |
+| `POST events/` | organizer | the event fields | 201 with the event |
+| `GET events/{id}/` | owner, admin | none | 200 with the event |
+| `PATCH events/{id}/` | owner, admin | any of the event fields | 200 with the event |
+| `GET categories/` | organizer, admin | none | 200, paginated, by name: `id`, `name` |
+| `GET venues/` | organizer, admin | none | 200, paginated, by name: `id`, `name`, `address`, `city`, `capacity` |
+
+- The event fields are `title`, `description` (optional), `category` and `venue`
+  (ids from the lists above), `start`, `end` and `capacity`. Responses add `id`,
+  `organizer` (the owner's user id) and `status`, which cannot be set.
+- A new event is a `draft`, seen only by its organizer and admins. There is no
+  publishing or deleting yet.
+- An organizer sees their own events only. Anyone else's gives 404.
+- An admin sees and edits every event, but needs an approved application to
+  create one.
+- `end` must be after `start`, and `start` must be in the future when the event
+  is created.
+- `capacity` is at least 1 and at most the venue's capacity.
+- Send times with a UTC offset, such as `2027-06-01T20:00:00+02:00`. A time
+  without one is refused. Times are stored and returned in UTC.
+- If an organizer's approval is withdrawn, their events are kept, but they get
+  403 until approved again.
+
+Admins manage categories and venues in `/admin/`. Venues are shared by all
+organizers. A venue's capacity cannot be lowered below that of an event there,
+and a user, category or venue with events cannot be deleted.
+
 ### Roles and permissions
 
 The rules are in [`apps/core/permissions.py`](apps/core/permissions.py). Roles

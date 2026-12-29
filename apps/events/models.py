@@ -1,0 +1,104 @@
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.core.validators import MinValueValidator
+from django.db import models
+from django.utils.translation import gettext_lazy as _
+
+
+class EventStatus(models.TextChoices):
+    DRAFT = "draft", _("Draft")
+
+
+class Category(models.Model):
+    name = models.CharField(_("name"), max_length=100, unique=True)
+
+    class Meta:
+        verbose_name = _("category")
+        verbose_name_plural = _("categories")
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+
+class Venue(models.Model):
+    """A place for events, shared by all organizers."""
+
+    name = models.CharField(_("name"), max_length=200)
+    address = models.CharField(_("address"), max_length=255)
+    city = models.CharField(_("city"), max_length=100)
+    capacity = models.PositiveIntegerField(
+        _("capacity"), validators=[MinValueValidator(1)]
+    )
+
+    class Meta:
+        verbose_name = _("venue")
+        verbose_name_plural = _("venues")
+        ordering = ["name", "pk"]
+
+    def __str__(self):
+        return f"{self.name}, {self.city}"
+
+    def clean(self):
+        """An edit must not leave an event here above the venue's capacity."""
+        super().clean()
+        if self.pk is None or self.capacity is None:
+            return
+        if self.events.filter(capacity__gt=self.capacity).exists():
+            raise ValidationError(
+                {"capacity": _("An event at this venue has a larger capacity.")}
+            )
+
+
+class Event(models.Model):
+    # The user, not their OrganizerProfile: deleting the profile withdraws an
+    # approval, which must neither delete events nor be blocked by them.
+    organizer = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="events",
+        verbose_name=_("organizer"),
+    )
+    title = models.CharField(_("title"), max_length=200)
+    description = models.TextField(_("description"), blank=True)
+    category = models.ForeignKey(
+        Category,
+        on_delete=models.PROTECT,
+        related_name="events",
+        verbose_name=_("category"),
+    )
+    venue = models.ForeignKey(
+        Venue,
+        on_delete=models.PROTECT,
+        related_name="events",
+        verbose_name=_("venue"),
+    )
+    start = models.DateTimeField(_("start"))
+    end = models.DateTimeField(_("end"))
+    capacity = models.PositiveIntegerField(
+        _("capacity"), validators=[MinValueValidator(1)]
+    )
+    status = models.CharField(
+        _("status"),
+        max_length=16,
+        choices=EventStatus.choices,
+        default=EventStatus.DRAFT,
+    )
+
+    class Meta:
+        verbose_name = _("event")
+        verbose_name_plural = _("events")
+        ordering = ["start", "pk"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(end__gt=models.F("start")),
+                name="events_event_end_after_start",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(capacity__gte=1),
+                name="events_event_capacity_positive",
+            ),
+        ]
+
+    def __str__(self):
+        return self.title
