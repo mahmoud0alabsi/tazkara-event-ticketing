@@ -8,3 +8,6 @@ request. You can edit or delete any line, and a deleted line does not come back.
 
 ## apps/accounts/**
 - [m2] User emails are case-insensitive: normalise in the email field's get_prep_value so lookups and writes match. A CheckConstraint alone is not enough. (review finding, task 21)
+
+## tests/**
+- [m4] Existing lines in tests/test_api_defaults.py and tests/test_settings.py are guarded: don't change or remove them unless the plan says so, even if the file is named; add new tests instead. (review finding, task 23)
