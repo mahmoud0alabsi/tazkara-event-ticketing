@@ -89,10 +89,29 @@ quotes.
 The script never overwrites an existing `.env`. Changing `SECRET_KEY` on a
 running site signs everyone out and invalidates password reset links.
 
-## Tests
+## Tests and checks
+
+CI runs these on every pull request and push to `main`. Run them locally with:
 
 ```sh
+uv run ruff check
+uv run ruff format --check
+uv run python manage.py makemigrations --check --settings=tests.settings
 uv run pytest
 ```
 
-No `.env` file or running services are needed.
+No `.env` file or running services are needed. `uv run ruff format` fixes
+formatting, and `uv run ruff check --fix` fixes some lint errors.
+
+Tests use an in-memory SQLite database and skip the ones that need real
+services. To run everything against PostgreSQL and Redis, as CI does, set both
+URLs to servers reachable from your machine:
+
+```sh
+TEST_DATABASE_URL=postgres://user:password@localhost:5432/tazkara \
+TEST_REDIS_URL=redis://localhost:6379/0 \
+uv run pytest
+```
+
+The PostgreSQL user must be allowed to create databases, because the tests make
+their own. Compose does not publish the `db` and `redis` ports.

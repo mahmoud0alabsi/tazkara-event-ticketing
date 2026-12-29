@@ -55,9 +55,7 @@ def test_html_is_not_offered():
 
 
 def test_form_encoded_body_is_refused():
-    request = factory.post(
-        "/", "a=1", content_type="application/x-www-form-urlencoded"
-    )
+    request = factory.post("/", "a=1", content_type="application/x-www-form-urlencoded")
 
     response = call(DefaultView, request, user=User(email="a@x.com"))
 
