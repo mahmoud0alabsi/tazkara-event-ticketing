@@ -1,12 +1,13 @@
 """Applying to be an organizer, and deciding on applications."""
 
 from django.http import Http404
-from drf_spectacular.utils import OpenApiResponse, extend_schema, extend_schema_view
+from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework import generics, status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from apps.core.permissions import IsAdmin
+from apps.core.schema import error_response
 
 from . import services
 from .models import OrganizerProfile
@@ -17,15 +18,9 @@ from .serializers import (
     RejectApplicationSerializer,
 )
 
-
-def _error(description):
-    # The Error component is added by apps.core.schema.
-    return OpenApiResponse({"$ref": "#/components/schemas/Error"}, description)
-
-
-NOT_ADMIN = _error("The user is not an admin.")
-UNKNOWN_APPLICATION = _error("There is no such application.")
-ALREADY_DECIDED = _error("The application is not pending.")
+NOT_ADMIN = error_response("The user is not an admin.")
+UNKNOWN_APPLICATION = error_response("There is no such application.")
+ALREADY_DECIDED = error_response("The application is not pending.")
 
 
 class OrganizerApplicationView(generics.GenericAPIView):
@@ -39,7 +34,7 @@ class OrganizerApplicationView(generics.GenericAPIView):
         tags=["organizers"],
         responses={
             200: OrganizerApplicationSerializer,
-            404: _error("The user has not applied."),
+            404: error_response("The user has not applied."),
         },
     )
     def get(self, request):
@@ -52,7 +47,7 @@ class OrganizerApplicationView(generics.GenericAPIView):
         tags=["organizers"],
         responses={
             201: OrganizerApplicationSerializer,
-            409: _error("The application is already pending or approved."),
+            409: error_response("The application is already pending or approved."),
         },
     )
     def post(self, request):

@@ -1,6 +1,7 @@
 """Additions to the generated OpenAPI schema."""
 
 from drf_spectacular.drainage import warn
+from drf_spectacular.utils import OpenApiResponse
 
 ERROR_SCHEMA = {
     "type": "object",
@@ -24,6 +25,12 @@ ERROR_SCHEMA = {
 }
 
 HTTP_METHODS = {"get", "put", "post", "delete", "options", "head", "patch", "trace"}
+
+
+def error_response(description):
+    """A documented error of an operation, with the shared body."""
+    # The Error component is added by add_error_response.
+    return OpenApiResponse({"$ref": "#/components/schemas/Error"}, description)
 
 
 def add_error_response(result, generator, request, public):
