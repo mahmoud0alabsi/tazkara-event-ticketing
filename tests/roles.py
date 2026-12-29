@@ -105,12 +105,18 @@ def api_endpoints():
     for path, name, callback in _routes(get_resolver().url_patterns):
         if not path.startswith("api/"):
             continue
-        view = getattr(callback, "view_class", None)
-        methods = [
-            method
-            for method in getattr(view, "http_method_names", [])
-            if method != "options" and hasattr(view, method)
-        ]
+        actions = getattr(callback, "actions", None)
+        if actions:
+            # A viewset route names its methods here. DRF adds "head" to the same
+            # dict once the route has served a request.
+            methods = [method for method in actions if method != "head"]
+        else:
+            view = getattr(callback, "view_class", None)
+            methods = [
+                method
+                for method in getattr(view, "http_method_names", [])
+                if method != "options" and hasattr(view, method)
+            ]
         # A plain function lists no methods. Keep it, so that the tests see it.
         endpoints += [(name, method, callback) for method in methods or [None]]
     return endpoints

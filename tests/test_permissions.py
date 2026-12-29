@@ -1,12 +1,14 @@
 """The role rules, and which role may use each endpoint."""
 
 import pytest
-from django.urls import reverse
+from django.core.exceptions import ImproperlyConfigured
+from django.urls import include, path, reverse
 from django.utils import timezone
-from rest_framework import generics, serializers
+from rest_framework import generics, serializers, viewsets
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
+from rest_framework.routers import SimpleRouter
 from rest_framework.test import APIRequestFactory
 from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import AccessToken
@@ -20,6 +22,7 @@ from .roles import (
     DETAILS,
     MATRIX,
     ROLES,
+    Endpoint,
     api_endpoints,
     has_explicit_permission,
     make_user,
@@ -75,6 +78,22 @@ class AdminOnlyView(APIView):
         return Response()
 
 
+class SampleViewSet(viewsets.ViewSet):
+    permission_classes = [AllowAny]
+
+    def list(self, request):
+        return Response()
+
+    def create(self, request):
+        return Response(status=201)
+
+
+router = SimpleRouter()
+router.register("samples", SampleViewSet, basename="sample")
+# Used only by the test marked with this module as its URL config.
+urlpatterns = [path("api/", include(router.urls))]
+
+
 def bearer(user, **claims):
     token = AccessToken.for_user(user)
     for name, value in claims.items():
@@ -117,6 +136,23 @@ def test_matrix_covers_every_endpoint():
     assert set(listed) == routed
     assert len(listed) == len(set(listed))
     assert all(set(endpoint.expected) == set(ROLES) for endpoint in MATRIX)
+
+
+@pytest.mark.django_db
+@pytest.mark.urls(__name__)
+def test_the_helper_covers_viewset_routes(client):
+    expected = {("sample-list", "get"), ("sample-list", "post")}
+
+    def routed():
+        return {(route, method) for route, method, _ in api_endpoints()}
+
+    assert routed() == expected
+    for route, method in expected:
+        response = request_as(client, None, Endpoint(route, method, {}))
+        assert response.status_code in (200, 201)
+    # Serving a request must not change what is listed.
+    assert routed() == expected
+    assert all(has_explicit_permission(view) for _, _, view in api_endpoints())
 
 
 def test_every_api_view_declares_its_permission():
@@ -272,6 +308,16 @@ def test_an_object_without_an_owner_is_reached_only_by_admins():
     assert call(DecisionView, make_user("attendee"), pk=pk).status_code == 404
     assert call(DecisionView, make_user("admin"), pk=pk).status_code == 200
     assert call(DecisionView, pk=pk).status_code == 401
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("role", ["attendee", "admin"])
+def test_a_missing_owner_field_is_named(role):
+    class Forgetful(IsOwner):
+        pass
+
+    with pytest.raises(ImproperlyConfigured, match="Forgetful must set owner_field"):
+        Forgetful.scope(OrganizerProfile.objects.all(), make_user(role))
 
 
 @pytest.mark.django_db

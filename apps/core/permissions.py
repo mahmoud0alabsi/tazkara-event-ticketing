@@ -13,6 +13,7 @@ Every API view sets permission_classes itself, AllowAny for a public one.
 """
 
 from django.conf import settings
+from django.core.exceptions import ImproperlyConfigured
 from django.http import Http404
 from rest_framework.permissions import BasePermission
 
@@ -57,6 +58,9 @@ class IsOwner(BasePermission):
     @classmethod
     def scope(cls, queryset, user):
         """The rows of the queryset that the user may reach."""
+        # Checked before the role, so that testing as an admin shows the mistake.
+        if not cls.owner_field:
+            raise ImproperlyConfigured(f"{cls.__name__} must set owner_field.")
         if not (user and user.is_authenticated):
             return queryset.none()
         if _is_admin(user):
