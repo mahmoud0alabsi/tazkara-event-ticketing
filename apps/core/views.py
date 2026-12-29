@@ -1,8 +1,10 @@
+from drf_spectacular.utils import extend_schema
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from . import health
+from .serializers import HealthSerializer
 
 
 class HealthView(APIView):
@@ -12,6 +14,11 @@ class HealthView(APIView):
     authentication_classes = []
     permission_classes = [AllowAny]
 
+    @extend_schema(
+        operation_id="health_retrieve",
+        tags=["health"],
+        responses={200: HealthSerializer, 503: HealthSerializer},
+    )
     def get(self, request):
         checks = {
             "database": health.check_database(),

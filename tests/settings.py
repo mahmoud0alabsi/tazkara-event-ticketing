@@ -13,5 +13,6 @@ os.environ["ALLOWED_HOSTS"] = "localhost,127.0.0.1"
 os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL") or "sqlite://:memory:"
 os.environ["REDIS_URL"] = os.environ.get("TEST_REDIS_URL") or "redis://localhost:6379/0"
 os.environ["CELERY_TASK_ALWAYS_EAGER"] = "true"
+os.environ["CORS_ALLOWED_ORIGINS"] = ""
 
 from config.settings import *  # noqa: E402,F403

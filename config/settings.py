@@ -37,11 +37,16 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "rest_framework",
+    "corsheaders",
+    "drf_spectacular",
+    "drf_spectacular_sidecar",
     "apps.core",
     "apps.accounts",
 ]
 
 MIDDLEWARE = [
+    # First, so that it also adds its headers to responses made by the others.
+    "corsheaders.middleware.CorsMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -95,4 +100,33 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 20,
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    "EXCEPTION_HANDLER": "apps.core.exceptions.api_exception_handler",
+}
+
+# Origins of front ends that may call the API from a browser, such as
+# "http://localhost:3000". None by default, and there is no allow-all setting.
+CORS_ALLOWED_ORIGINS = [
+    origin.strip()
+    for origin in env.list("CORS_ALLOWED_ORIGINS", default=[])
+    if origin.strip()
+]
+CORS_URLS_REGEX = r"^/api/"
+
+SPECTACULAR_SETTINGS = {
+    "TITLE": "Tazkara API",
+    "VERSION": "1.0.0",
+    "DESCRIPTION": "API of the Tazkara event ticketing system.",
+    # Fixed, so that tags and operation ids don't shift as endpoints are added.
+    "SCHEMA_PATH_PREFIX": r"/api/v1",
+    "SERVE_INCLUDE_SCHEMA": False,
+    "SERVE_PERMISSIONS": ["apps.core.permissions.DocsPermission"],
+    # Swagger UI's files come from this site, not from a CDN.
+    "SWAGGER_UI_DIST": "SIDECAR",
+    "SWAGGER_UI_FAVICON_HREF": "SIDECAR",
+    "ENUM_NAME_OVERRIDES": {"ServiceStatus": "apps.core.serializers.ServiceStatus"},
+    "POSTPROCESSING_HOOKS": [
+        "drf_spectacular.hooks.postprocess_schema_enums",
+        "apps.core.schema.add_error_response",
+    ],
 }
