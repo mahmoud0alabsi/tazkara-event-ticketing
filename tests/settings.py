@@ -15,4 +15,11 @@ os.environ["REDIS_URL"] = os.environ.get("TEST_REDIS_URL") or "redis://localhost
 os.environ["CELERY_TASK_ALWAYS_EAGER"] = "true"
 os.environ["CORS_ALLOWED_ORIGINS"] = ""
 
+os.environ["DEFAULT_FROM_EMAIL"] = "noreply@tazkara.test"
+os.environ["FRONTEND_URL"] = "http://front.example"
+os.environ["NUM_PROXIES"] = "0"
+
 from config.settings import *  # noqa: E402,F403
+
+# Rate limits are counted in memory, so tests need no Redis.
+CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}

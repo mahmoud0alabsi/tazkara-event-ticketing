@@ -10,6 +10,7 @@ dependencies = [
     "django-cors-headers>=4.9.0,<5",
     "django-environ>=0.14.0",
     "djangorestframework~=3.18.0",
+    "djangorestframework-simplejwt>=5.5.1,<6",
     "drf-spectacular[sidecar]>=0.30.0,<0.31",
     "psycopg[binary]>=3.2,<4",
 ]

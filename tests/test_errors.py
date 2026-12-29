@@ -99,7 +99,7 @@ def test_validation_error_raised_by_hand(detail, fields):
 def test_authentication_error():
     response = get_raising(AssertionError(), permission=IsAdminUser)
 
-    assert response.status_code == 403
+    assert response.status_code == 401
     assert response.data == error_body(
         "not_authenticated", "Authentication credentials were not provided."
     )

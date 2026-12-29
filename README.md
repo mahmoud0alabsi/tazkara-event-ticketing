@@ -57,7 +57,13 @@ uv run python manage.py createsuperuser    # log in with an email address
 uv run python manage.py runserver
 ```
 
-The health check returns 503 unless Redis is running at `REDIS_URL`.
+Redis must be running at `REDIS_URL`. Without it the health check returns 503,
+and registration, login and password reset fail, because rate limits are counted
+there. Docker Compose starts it for you.
+
+Password reset email is sent by a Celery worker. Start one with
+`uv run celery -A config worker`, or set `CELERY_TASK_ALWAYS_EAGER=true` to send
+it from the web process during development.
 
 ## Using the app
 
@@ -100,6 +106,37 @@ of date.
 - CORS applies to `/api/` only, and cookies are not allowed across origins, so a
   front end on another origin cannot use session sign-in.
 
+### Accounts and tokens
+
+All paths are under `/api/v1/auth/` and take JSON.
+
+| Endpoint | Body | Success |
+| --- | --- | --- |
+| `POST register/` | `email`, `full_name`, `password` | 201 with `id`, `email`, `full_name` |
+| `POST login/` | `email`, `password` | 200 with `access`, `refresh` |
+| `POST refresh/` | `refresh` | 200 with `access` |
+| `POST logout/` | `refresh` | 204 |
+| `POST password-reset/` | `email` | 204, whether or not the account exists |
+| `POST password-reset/confirm/` | `uid`, `token`, `new_password` | 204 |
+| `GET me/` | none | 200 with `id`, `email`, `full_name` |
+
+- Send the access token as `Authorization: Bearer <access>`. In Swagger UI,
+  paste it under **Authorize**. Session sign-in is not accepted by the API; it is
+  only for `/admin/` and the docs.
+- A missing or invalid token gives 401. Access tokens last 15 minutes, refresh
+  tokens 7 days.
+- Logout blacklists the refresh token. Access tokens already issued keep working
+  until they expire, up to 15 minutes later.
+- Any password change, by reset or in `/admin/`, ends the user's sessions: their
+  access and refresh tokens are refused at once.
+- The reset email links to `FRONTEND_URL/reset-password?uid=...&token=...`. The
+  front end posts both values with the new password. A link works once and
+  expires after 1 hour.
+- Limits per IP address: login 10 a minute, registration 10 an hour, password
+  reset (request and confirm together) 5 an hour. Over the limit gives 429.
+- Expired tokens stay in the database until you run
+  `uv run python manage.py flushexpiredtokens`. Nothing schedules it yet.
+
 ### Errors
 
 API errors have one shape, the `Error` component in the schema:
@@ -122,18 +159,24 @@ in the environment take precedence.
 | --- | --- | --- | --- |
 | `SECRET_KEY` | yes | none | Django secret key. Use a different one in each environment. |
 | `DATABASE_URL` | no | `sqlite:///db.sqlite3` | Database. Set by Compose in Docker. |
-| `REDIS_URL` | no | `redis://localhost:6379/0` | Celery broker and result backend. Set by Compose in Docker. |
+| `REDIS_URL` | no | `redis://localhost:6379/0` | Celery broker, result backend and rate limit counters. Set by Compose in Docker. |
 | `CELERY_TASK_ALWAYS_EAGER` | no | `false` | Run tasks in-process, without a worker. Used by tests. |
 | `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | Docker only | none | PostgreSQL in Compose. |
 | `DEBUG` | no | `false` | `.env.example` turns it on for local development. |
 | `ALLOWED_HOSTS` | no | empty | Comma-separated host names. |
 | `CORS_ALLOWED_ORIGINS` | no | empty | Comma-separated origins of front ends that may call the API. |
+| `FRONTEND_URL` | when deployed | `http://localhost:3000` | Base of the links in emails. |
+| `NUM_PROXIES` | behind a proxy | `0` | Proxies in front of the app. Wrong values let clients dodge rate limits, or share one. |
+| `DEFAULT_FROM_EMAIL` | when deployed | `webmaster@localhost` | Sender of emails. |
+| `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_USE_TLS` | when deployed | `localhost`, `587`, `true` | SMTP server, used when `DEBUG` is false. |
+| `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD` | if the server needs them | empty | SMTP login. |
 
 A `$` in `.env` is expanded by Compose, so put a value containing one in single
 quotes.
 
 The script never overwrites an existing `.env`. Changing `SECRET_KEY` on a
-running site signs everyone out and invalidates password reset links.
+running site signs everyone out, including every token, and invalidates password
+reset links.
 
 ## Tests and checks
 
