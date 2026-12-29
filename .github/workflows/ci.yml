@@ -1,0 +1,52 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@<full-commit-sha> # <version>
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@<full-commit-sha> # <version>
+        with:
+          version: "0.14.0" # same as the Dockerfile
+      - run: uv sync --locked
+      - run: uv run ruff check
+      - run: uv run ruff format --check
+      - run: uv run python manage.py makemigrations --check --settings=tests.settings
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: tazkara
+          POSTGRES_USER: tazkara
+          POSTGRES_PASSWORD: ci-only
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U tazkara -d tazkara"
+          --health-interval 5s --health-timeout 5s --health-retries 30
+      redis:
+        image: redis:8-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 30
+    env:
+      TEST_DATABASE_URL: postgres://tazkara:ci-only@localhost:5432/tazkara
+      TEST_REDIS_URL: redis://localhost:6379/0
+    steps:
+      - uses: actions/checkout@<full-commit-sha> # <version>
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@<full-commit-sha> # <version>
+        with:
+          version: "0.14.0"
+      - run: uv sync --locked
+      - run: uv run pytest
