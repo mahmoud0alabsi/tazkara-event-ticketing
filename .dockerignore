@@ -1,0 +1,11 @@
+# Secrets
+.env
+.env.*
+
+.git
+.masna
+.venv
+**/__pycache__
+**/*.py[cod]
+.pytest_cache
+db.sqlite3

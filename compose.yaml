@@ -1,0 +1,73 @@
+# Local development only. Not for deployment.
+
+x-app: &app
+  build: .
+  env_file: .env
+  environment:
+    # Public fallback for a blank key, for local use only. Never deploy with it.
+    SECRET_KEY: ${SECRET_KEY:-local-only-insecure-key-never-use-in-a-deployment}
+    # These override the values in .env, which are for running outside Docker.
+    DATABASE_URL: postgres://${POSTGRES_USER:?set it in .env}:${POSTGRES_PASSWORD:?set it in .env}@db:5432/${POSTGRES_DB:?set it in .env}
+    REDIS_URL: redis://redis:6379/0
+
+x-services-healthy: &services-healthy
+  db:
+    condition: service_healthy
+  redis:
+    condition: service_healthy
+
+# Workers also wait for web, which has applied the migrations once it is healthy.
+x-worker: &worker
+  <<: *app
+  depends_on:
+    <<: *services-healthy
+    web:
+      condition: service_healthy
+
+services:
+  web:
+    <<: *app
+    command: sh -c "python manage.py migrate --noinput && exec python manage.py runserver 0.0.0.0:8000"
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on: *services-healthy
+    healthcheck:
+      # The server only listens after the migrations have finished.
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8000), 2)"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  worker:
+    <<: *worker
+    command: celery -A config worker --loglevel=info
+
+  beat:
+    <<: *worker
+    command: celery -A config beat --loglevel=info --schedule=/tmp/celerybeat-schedule
+
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?set it in .env}
+      POSTGRES_USER: ${POSTGRES_USER:?set it in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env}
+    volumes:
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      # Over TCP, so the temporary server of the first-time setup doesn't count.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  redis:
+    image: redis:8-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  db-data:
