@@ -11,3 +11,9 @@ request. You can edit or delete any line, and a deleted line does not come back.
 
 ## tests/**
 - [m4] Existing lines in tests/test_api_defaults.py and tests/test_settings.py are guarded: don't change or remove them unless the plan says so, even if the file is named; add new tests instead. (review finding, task 23)
+
+## apps/**
+- [m11] JSON 1e999 parses to inf, so an integer PK lookup raises OverflowError past DRF and the project exception handler (500); validate ids as ints before the lookup. (review finding, task 28)
+
+## apps/events/**
+- [m12] Event end-after-start and capacity>0 are DB constraints tested in tests/test_events.py via make_event() expecting IntegrityError; keep model and migration constraint names matching. (review finding, task 28)
