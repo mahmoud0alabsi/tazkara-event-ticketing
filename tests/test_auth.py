@@ -44,7 +44,7 @@ def test_register_login_me_refresh_logout(client):
 
     tokens = log_in(client).json()
     assert set(tokens) == {"access", "refresh"}
-    assert me(client, tokens["access"]).json() == body
+    assert me(client, tokens["access"]).json() == {**body, "organizer_status": None}
 
     refresh = {"refresh": tokens["refresh"]}
     response = post(client, "auth-refresh", refresh)

@@ -17,6 +17,7 @@ from rest_framework_simplejwt.views import (
 from .serializers import (
     AccessTokenSerializer,
     LoginSerializer,
+    MeSerializer,
     PasswordResetConfirmSerializer,
     PasswordResetSerializer,
     RefreshSerializer,
@@ -133,7 +134,7 @@ class PasswordResetConfirmView(PublicView):
 class MeView(generics.GenericAPIView):
     """The signed-in user."""
 
-    serializer_class = UserSerializer
+    serializer_class = MeSerializer
 
     @extend_schema(operation_id="auth_me", tags=["auth"])
     def get(self, request):

@@ -72,6 +72,7 @@ INSTALLED_APPS = [
     "drf_spectacular_sidecar",
     "apps.core",
     "apps.accounts",
+    "apps.organizers",
 ]
 
 MIDDLEWARE = [
@@ -180,7 +181,10 @@ SPECTACULAR_SETTINGS = {
     # Swagger UI's files come from this site, not from a CDN.
     "SWAGGER_UI_DIST": "SIDECAR",
     "SWAGGER_UI_FAVICON_HREF": "SIDECAR",
-    "ENUM_NAME_OVERRIDES": {"ServiceStatus": "apps.core.serializers.ServiceStatus"},
+    "ENUM_NAME_OVERRIDES": {
+        "OrganizerStatus": "apps.organizers.models.OrganizerStatus",
+        "ServiceStatus": "apps.core.serializers.ServiceStatus",
+    },
     "POSTPROCESSING_HOOKS": [
         "drf_spectacular.hooks.postprocess_schema_enums",
         "apps.core.schema.add_error_response",

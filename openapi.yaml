@@ -4,6 +4,149 @@ info:
   version: 1.0.0
   description: API of the Tazkara event ticketing system.
 paths:
+  /api/v1/admin/organizer-applications/:
+    get:
+      operationId: admin_organizer_applications_list
+      description: List organizer applications, oldest first.
+      parameters:
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - in: query
+        name: status
+        schema:
+          enum:
+          - pending
+          - approved
+          - rejected
+          type: string
+          minLength: 1
+        description: |-
+          * `pending` - Pending
+          * `approved` - Approved
+          * `rejected` - Rejected
+      tags:
+      - organizers
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedAdminOrganizerApplicationList'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: The user is not an admin.
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/admin/organizer-applications/{id}/approve/:
+    post:
+      operationId: admin_organizer_applications_approve
+      description: Approve a pending application.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - organizers
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminOrganizerApplication'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: The user is not an admin.
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: There is no such application.
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: The application is not pending.
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/admin/organizer-applications/{id}/reject/:
+    post:
+      operationId: admin_organizer_applications_reject
+      description: Reject a pending application, giving a reason.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - organizers
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RejectApplication'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminOrganizerApplication'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: The user is not an admin.
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: There is no such application.
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: The application is not pending.
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/v1/auth/login/:
     post:
       operationId: auth_login
@@ -63,7 +206,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/User'
+                $ref: '#/components/schemas/Me'
           description: ''
         default:
           description: Error
@@ -197,6 +340,65 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/v1/organizer-application/:
+    get:
+      operationId: organizer_application_retrieve
+      description: See your application.
+      tags:
+      - organizers
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizerApplication'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: The user has not applied.
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      operationId: organizer_application_create
+      description: Apply, or resubmit a rejected application.
+      tags:
+      - organizers
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrganizerApplication'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizerApplication'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: The application is already pending or approved.
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
 components:
   schemas:
     AccessToken:
@@ -206,6 +408,57 @@ components:
           type: string
       required:
       - access
+    AdminOrganizerApplication:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        organization_name:
+          type: string
+          readOnly: true
+        contact_email:
+          type: string
+          format: email
+          readOnly: true
+        contact_phone:
+          type: string
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/OrganizerStatus'
+          readOnly: true
+        submitted_at:
+          type: string
+          format: date-time
+          readOnly: true
+        decided_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        rejection_reason:
+          type: string
+          readOnly: true
+        user:
+          allOf:
+          - $ref: '#/components/schemas/User'
+          readOnly: true
+        decided_by:
+          type: integer
+          readOnly: true
+          nullable: true
+      required:
+      - contact_email
+      - contact_phone
+      - decided_at
+      - decided_by
+      - id
+      - organization_name
+      - rejection_reason
+      - status
+      - submitted_at
+      - user
     Health:
       type: object
       description: State of the application and the services it needs.
@@ -238,6 +491,115 @@ components:
       required:
       - email
       - password
+    Me:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        email:
+          type: string
+          format: email
+          readOnly: true
+          title: Email address
+        full_name:
+          type: string
+          readOnly: true
+        organizer_status:
+          readOnly: true
+          nullable: true
+          description: |-
+            null if the user never applied to be an organizer.
+
+            * `pending` - Pending
+            * `approved` - Approved
+            * `rejected` - Rejected
+          oneOf:
+          - $ref: '#/components/schemas/OrganizerStatus'
+          - $ref: '#/components/schemas/NullEnum'
+      required:
+      - email
+      - full_name
+      - id
+      - organizer_status
+    NullEnum:
+      enum:
+      - null
+    OrganizerApplication:
+      type: object
+      description: The applicant's view. It does not say who decided.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        organization_name:
+          type: string
+          maxLength: 200
+        contact_email:
+          type: string
+          format: email
+          maxLength: 254
+        contact_phone:
+          type: string
+          maxLength: 32
+        status:
+          allOf:
+          - $ref: '#/components/schemas/OrganizerStatus'
+          readOnly: true
+        submitted_at:
+          type: string
+          format: date-time
+          readOnly: true
+        decided_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        rejection_reason:
+          type: string
+          readOnly: true
+      required:
+      - contact_email
+      - contact_phone
+      - decided_at
+      - id
+      - organization_name
+      - rejection_reason
+      - status
+      - submitted_at
+    OrganizerStatus:
+      enum:
+      - pending
+      - approved
+      - rejected
+      type: string
+      description: |-
+        * `pending` - Pending
+        * `approved` - Approved
+        * `rejected` - Rejected
+    PaginatedAdminOrganizerApplicationList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminOrganizerApplication'
     PasswordReset:
       type: object
       properties:
@@ -288,6 +650,13 @@ components:
       - email
       - full_name
       - password
+    RejectApplication:
+      type: object
+      properties:
+        rejection_reason:
+          type: string
+      required:
+      - rejection_reason
     ServiceStatus:
       enum:
       - ok
