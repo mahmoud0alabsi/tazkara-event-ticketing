@@ -1,5 +1,4 @@
-# Masna merge policy — example for a typical web app.
-# Commit this to each project repo at .masna/policy.yml (default branch).
+# Masna merge policy for Tazkara (Django and DRF, apps under apps/, settings under config/).
 # The gate always reads it from the default branch, never from the PR,
 # and changes to .masna/** always need a human (built-in tripwire).
 version: 1
@@ -13,18 +12,18 @@ rules:
     paths: ["docs/**", "**/*.md", "**/*.mdx"]
     tier: low
   - name: tests
-    paths: ["**/*.test.*", "**/*.spec.*", "**/__tests__/**", "tests/**", "e2e/**"]
+    paths: ["tests/**"]
     tier: low
   - name: copy-and-assets
-    paths: ["public/**", "**/locales/**", "**/i18n/**", "**/*.svg", "**/*.png", "**/*.webp"]
+    paths: ["**/locale/**", "**/*.svg", "**/*.png", "**/*.webp"]
     tier: low
   - name: app-code
-    paths: ["src/**", "app/**", "lib/**", "components/**"]
+    paths: ["apps/**", "config/**", "manage.py", "openapi.yaml"]
     # Carve out files other rules handle, so strictest-wins doesn't drag them up.
-    exclude: ["**/*.test.*", "**/*.spec.*", "**/__tests__/**", "**/*.md", "**/*.mdx", "**/locales/**", "**/i18n/**"]
+    exclude: ["**/*.md", "**/*.mdx", "**/locale/**"]
     tier: medium
   - name: dependencies
-    paths: ["**/package.json", "**/package-lock.json", "**/pnpm-lock.yaml", "**/yarn.lock", "**/pyproject.toml", "**/uv.lock", "**/requirements*.txt"]
+    paths: ["**/pyproject.toml", "**/uv.lock", "**/requirements*.txt", "**/package.json", "**/package-lock.json"]
     tier: high
 
 # Tripwires: any hit means a human must review, whatever the tier.
@@ -32,15 +31,15 @@ rules:
 # AGENTS.md, CLAUDE.md, .claude/**, .cursor/**, .codex/**, .opencode/**, opencode.json(c).
 tripwires:
   - name: database
-    paths: ["**/migrations/**", "prisma/**", "**/*.sql", "drizzle/**"]
+    paths: ["**/migrations/**", "**/*.sql"]
     reason: schema and data changes
   - name: auth-and-payments
-    paths: ["**/auth/**", "**/payments/**", "**/billing/**", "middleware.*", "src/middleware.*", "**/accounts/**", "**/orders/**", "**/refunds/**", "**/permissions.py", "**/settings*.py"]
+    paths: ["**/auth/**", "**/accounts/**", "**/payments/**", "**/billing/**", "**/orders/**", "**/refunds/**", "**/payouts/**", "**/tickets/**", "**/permissions.py", "**/middleware*.py", "**/settings*.py"]
     reason: security and money paths
   - name: secrets-and-env
     paths: ["**/.env*", "**/secrets/**"]
   - name: infra
-    paths: ["**/*.tf", "infra/**", "Dockerfile", "**/docker-compose*.yml", "**/compose*.yml", "**/compose*.yaml", "**/Dockerfile*", "**/.dockerignore", "vercel.json", "vercel.ts", "next.config.*"]
+    paths: ["**/*.tf", "infra/**", "Dockerfile", "**/docker-compose*.yml", "**/compose*.yml", "**/compose*.yaml", "**/Dockerfile*", "**/.dockerignore"]
     reason: deploy and infrastructure
 
 # Size limits only escalate: a "low" PR over 200 lines is treated as medium.
@@ -71,9 +70,9 @@ llm:
 # Images go on the masna/proof branch of this repo and are removed when the task's PR closes.
 # proof:
 #   screenshots:
-#     ui_paths: ["src/app/**", "src/components/**", "app/**", "components/**", "**/*.css"]
-#     start_command: npm run dev -- --port 3000
-#     port: 3000
+#     ui_paths: ["apps/**/templates/**", "**/*.css"]
+#     start_command: uv run python manage.py runserver 0.0.0.0:8000
+#     port: 8000
 #     # ready_path: /            # the page to wait for before shooting
 #     # image: mcr.microsoft.com/playwright:v1.55.0-noble
 #     # timeout_seconds: 300     # for both sides together
