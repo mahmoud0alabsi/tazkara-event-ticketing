@@ -52,6 +52,20 @@ def test_save_lowercases_email():
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize("method", ["get_or_create", "update_or_create"])
+def test_repeated_call_with_mixed_case_email_finds_the_same_user(method):
+    call = getattr(User.objects, method)
+
+    first, first_created = call(email="Ann@X.com")
+    second, second_created = call(email="Ann@X.com")
+
+    assert first_created
+    assert not second_created
+    assert second == first
+    assert second.email == "ann@x.com"
+
+
+@pytest.mark.django_db
 def test_duplicate_email_in_another_case_is_rejected():
     User.objects.create_user("ann@x.com", PASSWORD)
 

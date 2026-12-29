@@ -57,6 +57,13 @@ def test_refuses_to_start_without_secret_key(secret_key):
     assert "SECRET_KEY" in result.stderr
 
 
+@pytest.mark.parametrize("secret_key", ["$abc-123", "$SECRET_KEY"])
+def test_secret_key_starting_with_dollar_is_read_literally(secret_key):
+    settings = loaded({**REQUIRED, "SECRET_KEY": secret_key})
+
+    assert settings["SECRET_KEY"] == secret_key
+
+
 def test_refuses_to_start_without_database_url():
     result = load_settings({"SECRET_KEY": "a-key"})
 

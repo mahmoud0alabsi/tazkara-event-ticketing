@@ -1,5 +1,6 @@
 """Django settings. Values that differ per environment come from env variables."""
 
+import os
 from pathlib import Path
 
 import environ
@@ -11,7 +12,8 @@ env = environ.Env()
 # Variables already set in the environment take precedence over .env.
 environ.Env.read_env(BASE_DIR / ".env")
 
-SECRET_KEY = env.str("SECRET_KEY")
+# Read literally: env.str() treats a leading "$" as a reference to another variable.
+SECRET_KEY = os.environ.get("SECRET_KEY", "")
 if not SECRET_KEY.strip():
     raise ImproperlyConfigured("SECRET_KEY must not be blank.")
 DEBUG = env.bool("DEBUG", default=False)
@@ -42,7 +44,6 @@ MIDDLEWARE = [
 
 ROOT_URLCONF = "config.urls"
 WSGI_APPLICATION = "config.wsgi.application"
-ASGI_APPLICATION = "config.asgi.application"
 
 TEMPLATES = [
     {

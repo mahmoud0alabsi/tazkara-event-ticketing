@@ -4,8 +4,6 @@ from django.contrib.auth.models import UserManager as DjangoUserManager
 class UserManager(DjangoUserManager):
     """Manager for users identified by a case-insensitive email address."""
 
-    use_in_migrations = True
-
     @classmethod
     def normalize_email(cls, email):
         return (email or "").strip().lower()
