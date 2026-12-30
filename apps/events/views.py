@@ -20,7 +20,9 @@ from .serializers import (
     CategorySerializer,
     EventSerializer,
     EventStaffSerializer,
+    PublishEventSerializer,
     StaffInvitationAcceptSerializer,
+    StatusChangeSerializer,
     TicketTypeSerializer,
     VenueSerializer,
 )
@@ -47,6 +49,11 @@ BAD_INVITATION = error_response(
     "The token is missing, altered, expired, revoked or already used."
 )
 NOT_INVITED = error_response("The invitation is for another account.")
+CANNOT_PUBLISH = error_response(
+    "The event cannot be published from its status, or has no ticket type."
+)
+CANNOT_POSTPONE = error_response("The event is not published.")
+CANNOT_CANCEL = error_response("The event is not published or postponed.")
 
 
 class OwnEventsMixin:
@@ -130,6 +137,62 @@ class EventDetailView(OwnEventsMixin, generics.RetrieveUpdateAPIView):
     @transaction.atomic
     def patch(self, request, *args, **kwargs):
         return super().patch(request, *args, **kwargs)
+
+
+class EventStatusView(OwnEventsMixin, generics.GenericAPIView):
+    """Move one of your events to another status."""
+
+    # The service function that makes the move.
+    move = None
+
+    def post(self, request, *args, **kwargs):
+        event = self.get_object()
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        event = self.move(event.pk, request.user, **serializer.validated_data)
+        context = self.get_serializer_context()
+        return Response(EventSerializer(event, context=context).data)
+
+
+def _status_schema(action, conflict):
+    return extend_schema_view(
+        post=extend_schema(
+            operation_id=f"organizer_events_{action}",
+            tags=["events"],
+            responses={
+                200: EventSerializer,
+                400: INVALID,
+                401: NOT_SIGNED_IN,
+                403: NOT_ORGANIZER,
+                404: UNKNOWN_EVENT,
+                409: conflict,
+            },
+        )
+    )
+
+
+@_status_schema("publish", CANNOT_PUBLISH)
+class EventPublishView(EventStatusView):
+    """Publish a draft, or a postponed event with new dates."""
+
+    serializer_class = PublishEventSerializer
+    move = staticmethod(services.publish)
+
+
+@_status_schema("postpone", CANNOT_POSTPONE)
+class EventPostponeView(EventStatusView):
+    """Postpone a published event. It sells nothing until published again."""
+
+    serializer_class = StatusChangeSerializer
+    move = staticmethod(services.postpone)
+
+
+@_status_schema("cancel", CANNOT_CANCEL)
+class EventCancelView(EventStatusView):
+    """Cancel a published or postponed event. This cannot be undone."""
+
+    serializer_class = StatusChangeSerializer
+    move = staticmethod(services.cancel)
 
 
 class EventLookupMixin:

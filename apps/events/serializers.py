@@ -1,13 +1,14 @@
 """Request and response bodies of the organizer's event endpoints."""
 
 from django.conf import settings
-from django.db.models import Max, Sum
+from django.db.models import Sum
 from django.utils import timezone
 from rest_framework import serializers
 
 from apps.core.currency import MINIMUM_CHARGES
 
-from .models import Category, Event, EventStaff, TicketType, Venue
+from .models import Category, Event, EventStaff, EventStatus, TicketType, Venue
+from .services import date_errors
 
 # Fixed, because Django's own limits differ between SQLite and PostgreSQL, and
 # the committed schema must not.
@@ -70,25 +71,48 @@ class EventSerializer(serializers.ModelSerializer):
         # Only at creation, so that a past event can still be edited.
         if self.instance is None and value("start") <= timezone.now():
             errors["start"] = "The start must be in the future."
-        if value("end") <= value("start"):
-            errors["end"] = "The end must be after the start."
+        errors.update(date_errors(self.instance, value("start"), value("end")))
         limit = value("venue").capacity
         if value("capacity") > limit:
             errors["capacity"] = f"The venue holds at most {limit}."
         if self.instance is not None:
             # The ticket types must still fit. The view holds the event's lock.
             tickets = self.instance.ticket_types.aggregate(
-                total=Sum("quantity", default=0), last_end=Max("sales_end")
+                total=Sum("quantity", default=0)
             )
             if value("capacity") < tickets["total"]:
                 errors["capacity"] = (
                     f"The ticket types already total {tickets['total']}."
                 )
-            if tickets["last_end"] and value("end") < tickets["last_end"]:
-                errors["end"] = "Ticket sales would end after the event does."
+        # New dates come only with publishing again, which checks them.
+        if self.instance is not None and self.instance.status == EventStatus.POSTPONED:
+            for name in ("start", "end"):
+                if value(name) != getattr(self.instance, name):
+                    errors[name] = "Publish the event again to change its dates."
         if errors:
             raise serializers.ValidationError(errors)
         return attrs
+
+
+class StatusChangeSerializer(serializers.Serializer):
+    """The body of a move to another status."""
+
+    note = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        max_length=1000,
+        help_text="Kept in the event's history.",
+    )
+
+
+class PublishEventSerializer(StatusChangeSerializer):
+    start = OffsetDateTimeField(
+        required=False,
+        help_text="Required, and different, when the event is postponed.",
+    )
+    end = OffsetDateTimeField(
+        required=False, help_text="Required when the event is postponed."
+    )
 
 
 class TicketTypeSerializer(serializers.ModelSerializer):

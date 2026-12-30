@@ -9,7 +9,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('events', '0002_tickettype'),
+        ('events', '0003_event_status_changes'),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

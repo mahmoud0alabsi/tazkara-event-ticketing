@@ -251,6 +251,21 @@ def _invitation_token():
     return {"token": tokens.make_invite_token(_staff_invitation())}
 
 
+def _someone_elses_publishable_event():
+    kwargs = _someone_elses_event()
+    event_models.TicketType.objects.create(
+        event_id=kwargs["pk"], **_ticket_type_fields()
+    )
+    return kwargs
+
+
+def _someone_elses_published_event():
+    kwargs = _someone_elses_event()
+    published = event_models.EventStatus.PUBLISHED
+    Event.objects.filter(**kwargs).update(status=published)
+    return kwargs
+
+
 MATRIX = [
     Endpoint("health", "get", _everyone(200)),
     Endpoint("schema", "get", DOCS),
@@ -300,6 +315,24 @@ MATRIX = [
         _expect(401, 403, 404, 200),
         kwargs=_someone_elses_event,
         data={"title": "Renamed"},
+    ),
+    Endpoint(
+        "organizer-event-publish",
+        "post",
+        _expect(401, 403, 404, 200),
+        kwargs=_someone_elses_publishable_event,
+    ),
+    Endpoint(
+        "organizer-event-postpone",
+        "post",
+        _expect(401, 403, 404, 200),
+        kwargs=_someone_elses_published_event,
+    ),
+    Endpoint(
+        "organizer-event-cancel",
+        "post",
+        _expect(401, 403, 404, 200),
+        kwargs=_someone_elses_published_event,
     ),
     Endpoint(
         "organizer-ticket-type-list",

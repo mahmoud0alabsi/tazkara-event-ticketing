@@ -9,6 +9,9 @@ from apps.accounts.fields import LowercaseEmailField
 
 class EventStatus(models.TextChoices):
     DRAFT = "draft", _("Draft")
+    PUBLISHED = "published", _("Published")
+    POSTPONED = "postponed", _("Postponed")
+    CANCELLED = "cancelled", _("Cancelled")
 
 
 class EventStaffStatus(models.TextChoices):
@@ -110,6 +113,44 @@ class Event(models.Model):
 
     def __str__(self):
         return self.title
+
+    @property
+    def sells_tickets(self):
+        """Checkout must ask this while holding the event's lock."""
+        return self.status == EventStatus.PUBLISHED
+
+
+class EventStatusChange(models.Model):
+    """One move of an event from a status to another. Never edited."""
+
+    event = models.ForeignKey(
+        Event,
+        on_delete=models.PROTECT,
+        related_name="status_changes",
+        verbose_name=_("event"),
+    )
+    from_status = models.CharField(
+        _("from status"), max_length=16, choices=EventStatus.choices
+    )
+    to_status = models.CharField(
+        _("to status"), max_length=16, choices=EventStatus.choices
+    )
+    changed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="event_status_changes",
+        verbose_name=_("changed by"),
+    )
+    changed_at = models.DateTimeField(_("changed at"), auto_now_add=True)
+    note = models.CharField(_("note"), max_length=1000, blank=True)
+
+    class Meta:
+        verbose_name = _("event status change")
+        verbose_name_plural = _("event status changes")
+        ordering = ["pk"]
+
+    def __str__(self):
+        return f"{self.from_status} to {self.to_status}"
 
 
 class TicketType(models.Model):

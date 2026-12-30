@@ -14,6 +14,21 @@ urlpatterns = [
         name="organizer-event-detail",
     ),
     path(
+        "organizer/events/<int:pk>/publish/",
+        views.EventPublishView.as_view(),
+        name="organizer-event-publish",
+    ),
+    path(
+        "organizer/events/<int:pk>/postpone/",
+        views.EventPostponeView.as_view(),
+        name="organizer-event-postpone",
+    ),
+    path(
+        "organizer/events/<int:pk>/cancel/",
+        views.EventCancelView.as_view(),
+        name="organizer-event-cancel",
+    ),
+    path(
         "organizer/events/<int:event_pk>/ticket-types/",
         views.TicketTypeListView.as_view(),
         name="organizer-ticket-type-list",

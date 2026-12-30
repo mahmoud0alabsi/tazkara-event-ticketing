@@ -1086,6 +1086,193 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/v1/organizer/events/{id}/cancel/:
+    post:
+      operationId: organizer_events_cancel
+      description: Cancel a published or postponed event. This cannot be undone.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - events
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StatusChange'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Event'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: The input is invalid.
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: The access token is missing or invalid.
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: The user is not an approved organizer or an admin.
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: There is no such event among those you may reach.
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: The event is not published or postponed.
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/organizer/events/{id}/postpone/:
+    post:
+      operationId: organizer_events_postpone
+      description: Postpone a published event. It sells nothing until published again.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - events
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StatusChange'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Event'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: The input is invalid.
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: The access token is missing or invalid.
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: The user is not an approved organizer or an admin.
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: There is no such event among those you may reach.
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: The event is not published.
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/organizer/events/{id}/publish/:
+    post:
+      operationId: organizer_events_publish
+      description: Publish a draft, or a postponed event with new dates.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - events
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PublishEvent'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Event'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: The input is invalid.
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: The access token is missing or invalid.
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: The user is not an approved organizer or an admin.
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: There is no such event among those you may reach.
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: The event cannot be published from its status, or has no ticket
+            type.
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/v1/organizer/venues/:
     get:
       operationId: organizer_venues_list
@@ -1359,8 +1546,15 @@ components:
     EventStatus:
       enum:
       - draft
+      - published
+      - postponed
+      - cancelled
       type: string
-      description: '* `draft` - Draft'
+      description: |-
+        * `draft` - Draft
+        * `published` - Published
+        * `postponed` - Postponed
+        * `cancelled` - Cancelled
     Health:
       type: object
       description: State of the application and the services it needs.
@@ -1715,6 +1909,22 @@ components:
           maximum: 2147483647
           minimum: 0
           readOnly: true
+    PublishEvent:
+      type: object
+      description: The body of a move to another status.
+      properties:
+        note:
+          type: string
+          description: Kept in the event's history.
+          maxLength: 1000
+        start:
+          type: string
+          format: date-time
+          description: Required, and different, when the event is postponed.
+        end:
+          type: string
+          format: date-time
+          description: Required when the event is postponed.
     RefreshToken:
       type: object
       properties:
@@ -1765,6 +1975,14 @@ components:
           writeOnly: true
       required:
       - token
+    StatusChange:
+      type: object
+      description: The body of a move to another status.
+      properties:
+        note:
+          type: string
+          description: Kept in the event's history.
+          maxLength: 1000
     TicketType:
       type: object
       description: A ticket type of the view's event, which the view has locked for
