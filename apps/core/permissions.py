@@ -5,8 +5,7 @@ body, the query or the claims of a token.
 
 - Attendee: every signed-in user. Use DRF's IsAuthenticated.
 - Organizer: a user with an approved organizer profile. Use IsApprovedOrganizer.
-- Door staff: assigned per event. The rule comes with the assignment model
-  (P03-T04).
+- Door staff: assigned per event. Use apps.events.permissions.IsEventStaff.
 - Admin: an active user with is_staff. Use IsAdmin. Admins pass every rule here.
 
 Every API view sets permission_classes itself, AllowAny for a public one.
