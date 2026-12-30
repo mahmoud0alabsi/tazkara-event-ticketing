@@ -59,6 +59,8 @@ DEFAULT_FROM_EMAIL = env.str("DEFAULT_FROM_EMAIL", default="webmaster@localhost"
 FRONTEND_URL = env.str("FRONTEND_URL", default="http://localhost:3000").rstrip("/")
 # Seconds that a password reset link stays valid.
 PASSWORD_RESET_TIMEOUT = 60 * 60
+# Seconds that a door staff invitation link stays valid.
+STAFF_INVITE_TIMEOUT = 7 * 24 * 60 * 60
 
 # The currency of every price, as a lowercase ISO 4217 code.
 CURRENCY = env.str("CURRENCY", default="usd").lower()
@@ -192,6 +194,7 @@ SPECTACULAR_SETTINGS = {
     "SWAGGER_UI_DIST": "SIDECAR",
     "SWAGGER_UI_FAVICON_HREF": "SIDECAR",
     "ENUM_NAME_OVERRIDES": {
+        "EventStaffStatus": "apps.events.models.EventStaffStatus",
         "EventStatus": "apps.events.models.EventStatus",
         "OrganizerStatus": "apps.organizers.models.OrganizerStatus",
         "ServiceStatus": "apps.core.serializers.ServiceStatus",

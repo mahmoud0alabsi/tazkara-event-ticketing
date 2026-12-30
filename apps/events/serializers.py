@@ -7,7 +7,7 @@ from rest_framework import serializers
 
 from apps.core.currency import MINIMUM_CHARGES
 
-from .models import Category, Event, EventStatus, TicketType, Venue
+from .models import Category, Event, EventStaff, EventStatus, TicketType, Venue
 from .services import date_errors
 
 # Fixed, because Django's own limits differ between SQLite and PostgreSQL, and
@@ -187,6 +187,41 @@ class TicketTypeSerializer(serializers.ModelSerializer):
         if errors:
             raise serializers.ValidationError(errors)
         return attrs
+
+
+class EventStaffSerializer(serializers.ModelSerializer):
+    """An invitation to be door staff. Only the address can be set."""
+
+    email = serializers.EmailField(max_length=254)
+
+    class Meta:
+        model = EventStaff
+        fields = [
+            "id",
+            "event",
+            "email",
+            "user",
+            "invited_by",
+            "status",
+            "invited_at",
+            "expires_at",
+            "accepted_at",
+        ]
+        read_only_fields = [
+            "event",
+            "user",
+            "invited_by",
+            "status",
+            "invited_at",
+            "expires_at",
+            "accepted_at",
+        ]
+        # The service checks for duplicates, and replaces an open invitation.
+        validators = []
+
+
+class StaffInvitationAcceptSerializer(serializers.Serializer):
+    token = serializers.CharField(write_only=True)
 
 
 class CategorySerializer(serializers.ModelSerializer):

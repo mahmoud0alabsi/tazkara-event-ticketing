@@ -61,7 +61,7 @@ Redis must be running at `REDIS_URL`. Without it the health check returns 503,
 and registration, login and password reset fail, because rate limits are counted
 there. Docker Compose starts it for you.
 
-Password reset email is sent by a Celery worker. Start one with
+Email, such as password resets and staff invitations, is sent by a Celery worker. Start one with
 `uv run celery -A config worker`, or set `CELERY_TASK_ALWAYS_EAGER=true` to send
 it from the web process during development.
 
@@ -261,6 +261,38 @@ What an event sells. All paths are under `/api/v1/organizer/events/{event_pk}/`.
 - A ticket type with sold or held tickets cannot be deleted (409).
 - Anyone else's event, or a ticket type under another event, gives 404.
 
+### Door staff
+
+The owner of an event, or an admin, chooses who can scan its tickets. All paths
+are under `/api/v1/`.
+
+| Endpoint | Who | Body | Success |
+| --- | --- | --- | --- |
+| `GET organizer/events/{event_pk}/staff/` | owner, admin | none | 200, paginated, oldest first, including revoked ones |
+| `POST organizer/events/{event_pk}/staff/` | owner, admin | `email` | 201 with the invitation |
+| `POST organizer/events/{event_pk}/staff/{id}/revoke/` | owner, admin | none | 200 with the invitation |
+| `POST staff-invitations/accept/` | the invited account | `token` | 200 with the invitation |
+
+- An invitation has `id`, `event`, `email`, `user` (`null` until accepted),
+  `invited_by`, `status` (`invited`, `accepted` or `revoked`), `invited_at`,
+  `expires_at` and `accepted_at`.
+- The invited address is emailed a link to
+  `FRONTEND_URL/staff-invitation?token=...`. The front end keeps the token while
+  the person signs in, registering first with that address if they have no
+  account, then posts it.
+- A link works once and expires after 7 days. Only the account with the invited
+  address can accept (403 otherwise). An altered, expired, revoked or used link
+  gives 400 on `token`.
+- Inviting an address again revokes its open invitation, so only the newest link
+  works.
+- Inviting someone who already accepted gives 409, as does accepting when you are
+  already staff there. The owner's own address gives 400.
+- Revoking takes effect at once. Revoking twice gives 409.
+- Staff rights cover that one event. They do not allow reading or editing it
+  through the organizer endpoints.
+- If the email cannot be queued, the invitation is still saved and the error is
+  logged. Invite the address again to resend.
+
 Admins manage categories and venues in `/admin/`. Venues are shared by all
 organizers. A venue's capacity cannot be lowered below that of an event there,
 and a user, category or venue with events cannot be deleted.
@@ -274,10 +306,14 @@ come from the user's record in the database, never from the request.
 | --- | --- | --- |
 | Attendee | every signed-in user | `IsAuthenticated` |
 | Organizer | a user with an approved application | `IsApprovedOrganizer` |
-| Door staff | assigned per event | not built yet |
+| Door staff | accepted an invitation to the event | `IsEventStaff` |
 | Admin | any active user with `is_staff` | `IsAdmin` |
 
 - Admins pass every rule, including `IsApprovedOrganizer` without an application.
+- `IsEventStaff`, in
+  [`apps/events/permissions.py`](apps/events/permissions.py), takes an event. It
+  also passes the event's owner while they are an approved organizer. No endpoint
+  uses it until ticket scanning is built.
 - Every API view sets `permission_classes`, with `AllowAny` for a public one.
 - For objects with an owner, subclass `IsOwner` and set `owner_field`. Anyone
   else gets 404. A list view must also filter with the subclass's `scope()`, and
@@ -326,7 +362,7 @@ quotes.
 
 The script never overwrites an existing `.env`. Changing `SECRET_KEY` on a
 running site signs everyone out, including every token, and invalidates password
-reset links.
+reset and staff invitation links. Open invitations must be sent again.
 
 ## Tests and checks
 

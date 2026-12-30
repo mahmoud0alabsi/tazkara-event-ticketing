@@ -4,12 +4,20 @@ from django.core.validators import MinValueValidator
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
+from apps.accounts.fields import LowercaseEmailField
+
 
 class EventStatus(models.TextChoices):
     DRAFT = "draft", _("Draft")
     PUBLISHED = "published", _("Published")
     POSTPONED = "postponed", _("Postponed")
     CANCELLED = "cancelled", _("Cancelled")
+
+
+class EventStaffStatus(models.TextChoices):
+    INVITED = "invited", _("Invited")
+    ACCEPTED = "accepted", _("Accepted")
+    REVOKED = "revoked", _("Revoked")
 
 
 class Category(models.Model):
@@ -199,3 +207,68 @@ class TicketType(models.Model):
 
     def __str__(self):
         return self.name
+
+
+class EventStaff(models.Model):
+    """An invitation to scan tickets at one event, and the rights once accepted.
+
+    Change rows through apps.events.services, which enforces the rules.
+    """
+
+    event = models.ForeignKey(
+        Event,
+        on_delete=models.PROTECT,
+        related_name="staff",
+        verbose_name=_("event"),
+    )
+    # The invited address. Only the account that has it can accept.
+    email = LowercaseEmailField(_("email address"))
+    # Empty until accepted.
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="staffed_events",
+        verbose_name=_("user"),
+    )
+    invited_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="sent_staff_invites",
+        verbose_name=_("invited by"),
+    )
+    status = models.CharField(
+        _("status"),
+        max_length=16,
+        choices=EventStaffStatus.choices,
+        default=EventStaffStatus.INVITED,
+    )
+    invited_at = models.DateTimeField(_("invited at"), auto_now_add=True)
+    expires_at = models.DateTimeField(_("expires at"))
+    accepted_at = models.DateTimeField(_("accepted at"), null=True, blank=True)
+
+    class Meta:
+        verbose_name = _("event staff member")
+        verbose_name_plural = _("event staff")
+        ordering = ["pk"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["event", "email"],
+                condition=~models.Q(status=EventStaffStatus.REVOKED),
+                name="events_eventstaff_one_active_per_email",
+            ),
+            models.UniqueConstraint(
+                fields=["event", "user"],
+                condition=models.Q(status=EventStaffStatus.ACCEPTED),
+                name="events_eventstaff_one_accepted_per_user",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(status=EventStaffStatus.ACCEPTED)
+                | models.Q(user__isnull=False),
+                name="events_eventstaff_accepted_has_user",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.email} ({self.status})"

@@ -1,10 +1,12 @@
-"""An organizer's events, and the categories and venues they can choose from."""
+"""An organizer's events and door staff, and the categories and venues."""
 
 from django.db import transaction
+from django.http import Http404
 from django.utils.functional import cached_property
 from drf_spectacular.utils import extend_schema, extend_schema_view
-from rest_framework import generics
+from rest_framework import generics, status
 from rest_framework.generics import get_object_or_404
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from apps.core.exceptions import Conflict
@@ -12,12 +14,14 @@ from apps.core.permissions import IsApprovedOrganizer
 from apps.core.schema import error_response
 
 from . import services
-from .models import Category, Event, TicketType, Venue
+from .models import Category, Event, EventStaff, TicketType, Venue
 from .permissions import OnlyOrganizersCreate, OwnsEvent, OwnsTicketType
 from .serializers import (
     CategorySerializer,
     EventSerializer,
+    EventStaffSerializer,
     PublishEventSerializer,
+    StaffInvitationAcceptSerializer,
     StatusChangeSerializer,
     TicketTypeSerializer,
     VenueSerializer,
@@ -36,6 +40,15 @@ UNKNOWN_TICKET_TYPE = error_response(
     "There is no such event among those you may reach, or it has no such ticket type."
 )
 IN_USE = error_response("Tickets of this type are sold or held.")
+UNKNOWN_STAFF = error_response(
+    "There is no such event among those you may reach, or it has no such invitation."
+)
+ALREADY_STAFF = error_response("The person is already staff at this event.")
+ALREADY_REVOKED = error_response("The invitation is already revoked.")
+BAD_INVITATION = error_response(
+    "The token is missing, altered, expired, revoked or already used."
+)
+NOT_INVITED = error_response("The invitation is for another account.")
 CANNOT_PUBLISH = error_response(
     "The event cannot be published from its status, or has no ticket type."
 )
@@ -182,16 +195,8 @@ class EventCancelView(EventStatusView):
     move = staticmethod(services.cancel)
 
 
-class EventTicketTypesMixin:
-    """The ticket types of one event. Another organizer's event is missing.
-
-    Writes lock the event first, so that simultaneous ones cannot exceed its
-    capacity together.
-    """
-
-    permission_classes = [IsApprovedOrganizer, OwnsTicketType]
-    serializer_class = TicketTypeSerializer
-    queryset = TicketType.objects.all()
+class EventLookupMixin:
+    """The event named by event_pk. Another organizer's event is missing."""
 
     def _find_event(self, events):
         events = OwnsEvent.scope(events, self.request.user)
@@ -204,6 +209,18 @@ class EventTicketTypesMixin:
     def lock_event(self):
         """Call inside a transaction, before reading anything that is checked."""
         self.event = self._find_event(Event.objects.select_for_update())
+
+
+class EventTicketTypesMixin(EventLookupMixin):
+    """The ticket types of one event.
+
+    Writes lock the event first, so that simultaneous ones cannot exceed its
+    capacity together.
+    """
+
+    permission_classes = [IsApprovedOrganizer, OwnsTicketType]
+    serializer_class = TicketTypeSerializer
+    queryset = TicketType.objects.all()
 
     def get_queryset(self):
         return super().get_queryset().filter(event=self.event)
@@ -305,6 +322,101 @@ class TicketTypeDetailView(
         if instance.sold_count or instance.held_count:
             raise Conflict("A ticket type with sold or held tickets cannot be deleted.")
         instance.delete()
+
+
+@extend_schema_view(
+    get=extend_schema(
+        operation_id="organizer_event_staff_list",
+        tags=["events"],
+        responses={
+            200: EventStaffSerializer,
+            401: NOT_SIGNED_IN,
+            403: NOT_ORGANIZER,
+            404: UNKNOWN_EVENT_OR_PAGE,
+        },
+    ),
+    post=extend_schema(
+        operation_id="organizer_event_staff_create",
+        tags=["events"],
+        responses={
+            201: EventStaffSerializer,
+            400: INVALID,
+            401: NOT_SIGNED_IN,
+            403: NOT_ORGANIZER,
+            404: UNKNOWN_EVENT,
+            409: ALREADY_STAFF,
+        },
+    ),
+)
+class EventStaffListView(EventLookupMixin, generics.ListCreateAPIView):
+    """An event's door staff invitations, oldest first, or a new one by email."""
+
+    permission_classes = [IsApprovedOrganizer, OwnsEvent]
+    serializer_class = EventStaffSerializer
+    queryset = EventStaff.objects.all()
+
+    def get_queryset(self):
+        return super().get_queryset().filter(event=self.event)
+
+    def post(self, request, *args, **kwargs):
+        # Before reading the body, so that a stranger learns only 404.
+        self.event
+        return super().post(request, *args, **kwargs)
+
+    def perform_create(self, serializer):
+        serializer.instance = services.invite(
+            self.event.pk, serializer.validated_data["email"], self.request.user
+        )
+
+
+class EventStaffRevokeView(EventLookupMixin, generics.GenericAPIView):
+    """Withdraw an invitation, or the rights of an accepted one."""
+
+    permission_classes = [IsApprovedOrganizer, OwnsEvent]
+    serializer_class = EventStaffSerializer
+
+    @extend_schema(
+        operation_id="organizer_event_staff_revoke",
+        tags=["events"],
+        request=None,
+        responses={
+            200: EventStaffSerializer,
+            401: NOT_SIGNED_IN,
+            403: NOT_ORGANIZER,
+            404: UNKNOWN_STAFF,
+            409: ALREADY_REVOKED,
+        },
+    )
+    def post(self, request, event_pk, pk):
+        try:
+            staff = services.revoke(self.event.pk, pk)
+        except EventStaff.DoesNotExist as error:
+            raise Http404("No invitation matches the given query.") from error
+        return Response(self.get_serializer(staff).data)
+
+
+class StaffInvitationAcceptView(generics.GenericAPIView):
+    """Accept the invitation sent to your email address."""
+
+    permission_classes = [IsAuthenticated]
+    serializer_class = StaffInvitationAcceptSerializer
+
+    @extend_schema(
+        operation_id="event_staff_accept",
+        tags=["events"],
+        responses={
+            200: EventStaffSerializer,
+            400: BAD_INVITATION,
+            401: NOT_SIGNED_IN,
+            403: NOT_INVITED,
+            409: ALREADY_STAFF,
+        },
+    )
+    def post(self, request):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        staff = services.accept(serializer.validated_data["token"], request.user)
+        return Response(EventStaffSerializer(staff).data, status=status.HTTP_200_OK)
 
 
 @extend_schema_view(

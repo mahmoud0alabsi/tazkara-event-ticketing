@@ -18,6 +18,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 
 from apps.accounts.models import User
 from apps.events import models as event_models
+from apps.events import tokens
 from apps.events.models import Category, Event, Venue
 from apps.organizers import services
 from apps.organizers.models import OrganizerProfile, OrganizerStatus
@@ -231,6 +232,25 @@ def _someone_elses_ticket_type():
     return {**kwargs, "pk": ticket_type.pk}
 
 
+def _staff_invitation():
+    event = Event.objects.get(pk=_someone_elses_event()["pk"])
+    return event_models.EventStaff.objects.create(
+        event=event,
+        email=f"door{next(_numbers)}@roles.example",
+        invited_by=event.organizer,
+        expires_at=timezone.now() + timedelta(days=1),
+    )
+
+
+def _someone_elses_staff_invitation():
+    staff = _staff_invitation()
+    return {"event_pk": staff.event_id, "pk": staff.pk}
+
+
+def _invitation_token():
+    return {"token": tokens.make_invite_token(_staff_invitation())}
+
+
 def _someone_elses_publishable_event():
     kwargs = _someone_elses_event()
     event_models.TicketType.objects.create(
@@ -345,6 +365,32 @@ MATRIX = [
         "delete",
         _expect(401, 403, 404, 204),
         kwargs=_someone_elses_ticket_type,
+    ),
+    Endpoint(
+        "organizer-event-staff-list",
+        "get",
+        _expect(401, 403, 404, 200),
+        kwargs=_someone_elses_ticket_type_list,
+    ),
+    Endpoint(
+        "organizer-event-staff-list",
+        "post",
+        _expect(401, 403, 404, 201),
+        kwargs=_someone_elses_ticket_type_list,
+        data=_email,
+    ),
+    Endpoint(
+        "organizer-event-staff-revoke",
+        "post",
+        _expect(401, 403, 404, 200),
+        kwargs=_someone_elses_staff_invitation,
+    ),
+    # The invitation is for someone else, whatever the caller's role.
+    Endpoint(
+        "event-staff-accept",
+        "post",
+        _expect(401, 403, 403, 403),
+        data=_invitation_token,
     ),
     Endpoint("organizer-category-list", "get", _expect(401, 403, 200, 200)),
     Endpoint("organizer-venue-list", "get", _expect(401, 403, 200, 200)),
