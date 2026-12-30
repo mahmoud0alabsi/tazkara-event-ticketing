@@ -191,8 +191,8 @@ An approved organizer creates and edits draft events. All paths are under
 - The event fields are `title`, `description` (optional), `category` and `venue`
   (ids from the lists above), `start`, `end` and `capacity`. Responses add `id`,
   `organizer` (the owner's user id) and `status`, which cannot be set.
-- A new event is a `draft`, seen only by its organizer and admins. There is no
-  publishing or deleting yet.
+- A new event is a `draft`, seen only by its organizer and admins. Events cannot
+  be published or deleted yet.
 - An organizer sees their own events only. Anyone else's gives 404.
 - An admin sees and edits every event, but needs an approved application to
   create one.
@@ -203,6 +203,34 @@ An approved organizer creates and edits draft events. All paths are under
   without one is refused. Times are stored and returned in UTC.
 - If an organizer's approval is withdrawn, their events are kept, but they get
   403 until approved again.
+
+### Ticket types
+
+What an event sells. All paths are under `/api/v1/organizer/events/{event_pk}/`.
+
+| Endpoint | Who | Body | Success |
+| --- | --- | --- | --- |
+| `GET ticket-types/` | owner, admin | none | 200, paginated, oldest first |
+| `POST ticket-types/` | owner, admin | the ticket type fields | 201 with the ticket type |
+| `GET ticket-types/{id}/` | owner, admin | none | 200 with the ticket type |
+| `PATCH ticket-types/{id}/` | owner, admin | any of the ticket type fields | 200 with the ticket type |
+| `DELETE ticket-types/{id}/` | owner, admin | none | 204 |
+
+- The ticket type fields are `name`, `price`, `quantity`, `sales_start`,
+  `sales_end` and `per_person_limit`, all required. Responses add `id`, `event`,
+  `sold_count` and `held_count`. The two counts cannot be set.
+- `price` is a whole number in the smallest unit of `CURRENCY` (500 is 5.00 usd),
+  and at least Stripe's minimum charge, such as 50 for usd. Free tickets are not
+  supported.
+- `quantity` and `per_person_limit` are at least 1. The quantities of an event's
+  ticket types total at most its capacity, and a quantity cannot drop below the
+  tickets sold and held.
+- `sales_end` is after `sales_start` and not after the event ends. Times need a
+  UTC offset.
+- An event's capacity cannot be lowered below its ticket total, nor its end
+  moved before a ticket type's `sales_end`.
+- A ticket type with sold or held tickets cannot be deleted (409).
+- Anyone else's event, or a ticket type under another event, gives 404.
 
 Admins manage categories and venues in `/admin/`. Venues are shared by all
 organizers. A venue's capacity cannot be lowered below that of an event there,
@@ -257,6 +285,7 @@ in the environment take precedence.
 | `DEBUG` | no | `false` | `.env.example` turns it on for local development. |
 | `ALLOWED_HOSTS` | no | empty | Comma-separated host names. |
 | `CORS_ALLOWED_ORIGINS` | no | empty | Comma-separated origins of front ends that may call the API. |
+| `CURRENCY` | no | `usd` | Currency of ticket prices. One with a Stripe minimum in [`apps/core/currency.py`](apps/core/currency.py); others stop startup. Prices are not converted if it changes. |
 | `FRONTEND_URL` | when deployed | `http://localhost:3000` | Base of the links in emails. |
 | `NUM_PROXIES` | behind a proxy | `0` | Proxies in front of the app. Wrong values let clients dodge rate limits, or share one. |
 | `DEFAULT_FROM_EMAIL` | when deployed | `webmaster@localhost` | Sender of emails. |

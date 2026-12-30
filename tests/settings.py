@@ -14,6 +14,7 @@ os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL") or "sqlite://:m
 os.environ["REDIS_URL"] = os.environ.get("TEST_REDIS_URL") or "redis://localhost:6379/0"
 os.environ["CELERY_TASK_ALWAYS_EAGER"] = "true"
 os.environ["CORS_ALLOWED_ORIGINS"] = ""
+os.environ["CURRENCY"] = "usd"
 
 os.environ["DEFAULT_FROM_EMAIL"] = "noreply@tazkara.test"
 os.environ["FRONTEND_URL"] = "http://front.example"

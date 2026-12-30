@@ -541,6 +541,278 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/v1/organizer/events/{event_pk}/ticket-types/:
+    get:
+      operationId: organizer_ticket_types_list
+      description: An event's ticket types, oldest first, or a new one.
+      parameters:
+      - in: path
+        name: event_pk
+        schema:
+          type: integer
+        required: true
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      tags:
+      - events
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedTicketTypeList'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: The access token is missing or invalid.
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: The user is not an approved organizer or an admin.
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: There is no such event among those you may reach, or no such
+            page.
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      operationId: organizer_ticket_types_create
+      description: An event's ticket types, oldest first, or a new one.
+      parameters:
+      - in: path
+        name: event_pk
+        schema:
+          type: integer
+        required: true
+      tags:
+      - events
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TicketType'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TicketType'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: The input is invalid.
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: The access token is missing or invalid.
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: The user is not an approved organizer or an admin.
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: There is no such event among those you may reach.
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/organizer/events/{event_pk}/ticket-types/{id}/:
+    get:
+      operationId: organizer_ticket_types_retrieve
+      description: See, change or delete a ticket type.
+      parameters:
+      - in: path
+        name: event_pk
+        schema:
+          type: integer
+        required: true
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - events
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TicketType'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: The access token is missing or invalid.
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: The user is not an approved organizer or an admin.
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: There is no such event among those you may reach, or it has
+            no such ticket type.
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    patch:
+      operationId: organizer_ticket_types_partial_update
+      description: See, change or delete a ticket type.
+      parameters:
+      - in: path
+        name: event_pk
+        schema:
+          type: integer
+        required: true
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - events
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedTicketType'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TicketType'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: The input is invalid.
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: The access token is missing or invalid.
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: The user is not an approved organizer or an admin.
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: There is no such event among those you may reach, or it has
+            no such ticket type.
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    delete:
+      operationId: organizer_ticket_types_destroy
+      description: See, change or delete a ticket type.
+      parameters:
+      - in: path
+        name: event_pk
+        schema:
+          type: integer
+        required: true
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - events
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: The access token is missing or invalid.
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: The user is not an approved organizer or an admin.
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: There is no such event among those you may reach, or it has
+            no such ticket type.
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Tickets of this type are sold or held.
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/v1/organizer/events/{id}/:
     get:
       operationId: organizer_events_retrieve
@@ -993,6 +1265,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Event'
+    PaginatedTicketTypeList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/TicketType'
     PaginatedVenueList:
       type: object
       required:
@@ -1071,6 +1366,49 @@ components:
           allOf:
           - $ref: '#/components/schemas/EventStatus'
           readOnly: true
+    PatchedTicketType:
+      type: object
+      description: A ticket type of the view's event, which the view has locked for
+        writes.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        event:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          maxLength: 100
+        price:
+          type: integer
+          maximum: 2147483647
+          minimum: 1
+          description: In the smallest unit of the currency, such as cents.
+        quantity:
+          type: integer
+          maximum: 2147483647
+          minimum: 1
+        sales_start:
+          type: string
+          format: date-time
+        sales_end:
+          type: string
+          format: date-time
+        per_person_limit:
+          type: integer
+          maximum: 2147483647
+          minimum: 1
+        sold_count:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          readOnly: true
+        held_count:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          readOnly: true
     RefreshToken:
       type: object
       properties:
@@ -1113,6 +1451,60 @@ components:
       description: |-
         * `ok` - Ok
         * `unavailable` - Unavailable
+    TicketType:
+      type: object
+      description: A ticket type of the view's event, which the view has locked for
+        writes.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        event:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          maxLength: 100
+        price:
+          type: integer
+          maximum: 2147483647
+          minimum: 1
+          description: In the smallest unit of the currency, such as cents.
+        quantity:
+          type: integer
+          maximum: 2147483647
+          minimum: 1
+        sales_start:
+          type: string
+          format: date-time
+        sales_end:
+          type: string
+          format: date-time
+        per_person_limit:
+          type: integer
+          maximum: 2147483647
+          minimum: 1
+        sold_count:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          readOnly: true
+        held_count:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          readOnly: true
+      required:
+      - event
+      - held_count
+      - id
+      - name
+      - per_person_limit
+      - price
+      - quantity
+      - sales_end
+      - sales_start
+      - sold_count
     TokenPair:
       type: object
       properties:

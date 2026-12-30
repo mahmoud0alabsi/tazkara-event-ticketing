@@ -1,9 +1,13 @@
 """Request and response bodies of the organizer's event endpoints."""
 
+from django.conf import settings
+from django.db.models import Max, Sum
 from django.utils import timezone
 from rest_framework import serializers
 
-from .models import Category, Event, Venue
+from apps.core.currency import MINIMUM_CHARGES
+
+from .models import Category, Event, TicketType, Venue
 
 # Fixed, because Django's own limits differ between SQLite and PostgreSQL, and
 # the committed schema must not.
@@ -71,6 +75,91 @@ class EventSerializer(serializers.ModelSerializer):
         limit = value("venue").capacity
         if value("capacity") > limit:
             errors["capacity"] = f"The venue holds at most {limit}."
+        if self.instance is not None:
+            # The ticket types must still fit. The view holds the event's lock.
+            tickets = self.instance.ticket_types.aggregate(
+                total=Sum("quantity", default=0), last_end=Max("sales_end")
+            )
+            if value("capacity") < tickets["total"]:
+                errors["capacity"] = (
+                    f"The ticket types already total {tickets['total']}."
+                )
+            if tickets["last_end"] and value("end") < tickets["last_end"]:
+                errors["end"] = "Ticket sales would end after the event does."
+        if errors:
+            raise serializers.ValidationError(errors)
+        return attrs
+
+
+class TicketTypeSerializer(serializers.ModelSerializer):
+    """A ticket type of the view's event, which the view has locked for writes."""
+
+    # Only a floor for the schema. The currency's minimum is checked in validate().
+    price = serializers.IntegerField(
+        min_value=1,
+        max_value=MAX_CAPACITY,
+        help_text="In the smallest unit of the currency, such as cents.",
+    )
+    quantity = serializers.IntegerField(min_value=1, max_value=MAX_CAPACITY)
+    per_person_limit = serializers.IntegerField(min_value=1, max_value=MAX_CAPACITY)
+    sales_start = OffsetDateTimeField()
+    sales_end = OffsetDateTimeField()
+    sold_count = serializers.IntegerField(
+        read_only=True, min_value=0, max_value=MAX_CAPACITY
+    )
+    held_count = serializers.IntegerField(
+        read_only=True, min_value=0, max_value=MAX_CAPACITY
+    )
+
+    class Meta:
+        model = TicketType
+        fields = [
+            "id",
+            "event",
+            "name",
+            "price",
+            "quantity",
+            "sales_start",
+            "sales_end",
+            "per_person_limit",
+            "sold_count",
+            "held_count",
+        ]
+        read_only_fields = ["event"]
+
+    def validate(self, attrs):
+        """Check the values as they would be saved."""
+
+        def value(name):
+            return attrs[name] if name in attrs else getattr(self.instance, name)
+
+        event = self.context["view"].event
+        errors = {}
+
+        minimum = MINIMUM_CHARGES[settings.CURRENCY]
+        if value("price") < minimum:
+            errors["price"] = (
+                f"The price must be at least {minimum} for {settings.CURRENCY}."
+            )
+
+        others = event.ticket_types.all()
+        taken = 0
+        if self.instance is not None:
+            others = others.exclude(pk=self.instance.pk)
+            taken = self.instance.sold_count + self.instance.held_count
+        left = (
+            event.capacity - others.aggregate(total=Sum("quantity", default=0))["total"]
+        )
+        if value("quantity") > left:
+            errors["quantity"] = f"The event's capacity leaves room for {max(left, 0)}."
+        elif value("quantity") < taken:
+            errors["quantity"] = f"{taken} are already sold or held."
+
+        if value("sales_end") <= value("sales_start"):
+            errors["sales_end"] = "Sales must end after they start."
+        elif value("sales_end") > event.end:
+            errors["sales_end"] = "Sales must not end after the event does."
+
         if errors:
             raise serializers.ValidationError(errors)
         return attrs

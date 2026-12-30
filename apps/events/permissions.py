@@ -7,6 +7,10 @@ class OwnsEvent(IsOwner):
     owner_field = "organizer"
 
 
+class OwnsTicketType(IsOwner):
+    owner_field = "event__organizer"
+
+
 class OnlyOrganizersCreate(BasePermission):
     """POST needs an approved application, even from an admin."""
 

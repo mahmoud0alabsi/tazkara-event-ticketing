@@ -7,6 +7,8 @@ from pathlib import Path
 import environ
 from django.core.exceptions import ImproperlyConfigured
 
+from apps.core.currency import MINIMUM_CHARGES
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 env = environ.Env()
@@ -57,6 +59,13 @@ DEFAULT_FROM_EMAIL = env.str("DEFAULT_FROM_EMAIL", default="webmaster@localhost"
 FRONTEND_URL = env.str("FRONTEND_URL", default="http://localhost:3000").rstrip("/")
 # Seconds that a password reset link stays valid.
 PASSWORD_RESET_TIMEOUT = 60 * 60
+
+# The currency of every price, as a lowercase ISO 4217 code.
+CURRENCY = env.str("CURRENCY", default="usd").lower()
+if CURRENCY not in MINIMUM_CHARGES:
+    raise ImproperlyConfigured(
+        f"CURRENCY must be one of: {', '.join(sorted(MINIMUM_CHARGES))}."
+    )
 
 INSTALLED_APPS = [
     "django.contrib.admin",
