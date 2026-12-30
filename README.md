@@ -176,7 +176,7 @@ In `/admin/`, under **Organizer applications**:
 
 ### Events and venues
 
-An approved organizer creates and edits draft events. All paths are under
+An approved organizer creates, edits and publishes events. All paths are under
 `/api/v1/organizer/`.
 
 | Endpoint | Who | Body | Success |
@@ -185,14 +185,16 @@ An approved organizer creates and edits draft events. All paths are under
 | `POST events/` | organizer | the event fields | 201 with the event |
 | `GET events/{id}/` | owner, admin | none | 200 with the event |
 | `PATCH events/{id}/` | owner, admin | any of the event fields | 200 with the event |
+| `POST events/{id}/publish/` | owner, admin | `note`, `start`, `end` | 200 with the event |
+| `POST events/{id}/postpone/` | owner, admin | `note` | 200 with the event |
+| `POST events/{id}/cancel/` | owner, admin | `note` | 200 with the event |
 | `GET categories/` | organizer, admin | none | 200, paginated, by name: `id`, `name` |
 | `GET venues/` | organizer, admin | none | 200, paginated, by name: `id`, `name`, `address`, `city`, `capacity` |
 
 - The event fields are `title`, `description` (optional), `category` and `venue`
   (ids from the lists above), `start`, `end` and `capacity`. Responses add `id`,
   `organizer` (the owner's user id) and `status`, which cannot be set.
-- A new event is a `draft`, seen only by its organizer and admins. Events cannot
-  be published or deleted yet.
+- A new event is a `draft`. Events cannot be deleted yet.
 - An organizer sees their own events only. Anyone else's gives 404.
 - An admin sees and edits every event, but needs an approved application to
   create one.
@@ -203,6 +205,33 @@ An approved organizer creates and edits draft events. All paths are under
   without one is refused. Times are stored and returned in UTC.
 - If an organizer's approval is withdrawn, their events are kept, but they get
   403 until approved again.
+
+#### Publishing, postponing and cancelling
+
+An event's `status` changes only through these three endpoints. A `PATCH`
+ignores it.
+
+| From | Can move to |
+| --- | --- |
+| `draft` | `published` |
+| `published` | `postponed`, `cancelled` |
+| `postponed` | `published`, `cancelled` |
+| `cancelled` | nothing: it is final |
+
+- Any other move gives 409 and changes nothing.
+- Publishing needs a start in the future (400) and at least one ticket type
+  (409). These are checked only when publishing.
+- `note` is optional, up to 1000 characters.
+- A draft can be published with a new `start` or `end`, which are saved.
+  Publishing a postponed event requires both, with a different `start`. `PATCH`
+  cannot change the dates of a postponed event (400).
+- New event dates do not move ticket sales windows. Sales must not end after the
+  event does, so to move an event earlier, shorten them first.
+- Only a published event sells tickets (`Event.sells_tickets`). Checkout, not
+  built yet, must check it while holding the event's lock.
+- Each move is recorded with the old and new status, who, when and the note. No
+  endpoint shows this history yet. An event or user in it cannot be deleted.
+- Refunds and emails to buyers are not built yet.
 
 ### Ticket types
 
