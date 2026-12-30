@@ -102,3 +102,59 @@ class Event(models.Model):
 
     def __str__(self):
         return self.title
+
+
+class TicketType(models.Model):
+    """Something an event sells. Every number here is a whole number."""
+
+    event = models.ForeignKey(
+        Event,
+        on_delete=models.PROTECT,
+        related_name="ticket_types",
+        verbose_name=_("event"),
+    )
+    name = models.CharField(_("name"), max_length=100)
+    # In the smallest unit of settings.CURRENCY, such as cents.
+    price = models.PositiveIntegerField(_("price"), validators=[MinValueValidator(1)])
+    quantity = models.PositiveIntegerField(
+        _("quantity"), validators=[MinValueValidator(1)]
+    )
+    sales_start = models.DateTimeField(_("sales start"))
+    sales_end = models.DateTimeField(_("sales end"))
+    per_person_limit = models.PositiveIntegerField(
+        _("per-person limit"), validators=[MinValueValidator(1)]
+    )
+    sold_count = models.PositiveIntegerField(_("sold"), default=0)
+    held_count = models.PositiveIntegerField(_("held"), default=0)
+
+    class Meta:
+        verbose_name = _("ticket type")
+        verbose_name_plural = _("ticket types")
+        ordering = ["pk"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(
+                    quantity__gte=models.F("sold_count") + models.F("held_count")
+                ),
+                name="events_tickettype_not_oversold",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(sales_end__gt=models.F("sales_start")),
+                name="events_tickettype_sales_end_after_start",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(price__gte=1),
+                name="events_tickettype_price_positive",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(quantity__gte=1),
+                name="events_tickettype_quantity_positive",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(per_person_limit__gte=1),
+                name="events_tickettype_per_person_limit_positive",
+            ),
+        ]
+
+    def __str__(self):
+        return self.name

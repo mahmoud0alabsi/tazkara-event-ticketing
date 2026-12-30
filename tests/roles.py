@@ -17,6 +17,7 @@ from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from apps.accounts.models import User
+from apps.events import models as event_models
 from apps.events.models import Category, Event, Venue
 from apps.organizers import services
 from apps.organizers.models import OrganizerProfile, OrganizerStatus
@@ -206,6 +207,30 @@ def _someone_elses_event():
     return {"pk": Event.objects.create(organizer=organizer, **fields).pk}
 
 
+def _ticket_type_fields():
+    now = timezone.now()
+    return {
+        "name": "General",
+        "price": 500,
+        "quantity": 10,
+        "sales_start": (now + timedelta(days=1)).isoformat(),
+        "sales_end": (now + timedelta(days=2)).isoformat(),
+        "per_person_limit": 4,
+    }
+
+
+def _someone_elses_ticket_type_list():
+    return {"event_pk": _someone_elses_event()["pk"]}
+
+
+def _someone_elses_ticket_type():
+    kwargs = _someone_elses_ticket_type_list()
+    ticket_type = event_models.TicketType.objects.create(
+        event_id=kwargs["event_pk"], **_ticket_type_fields()
+    )
+    return {**kwargs, "pk": ticket_type.pk}
+
+
 MATRIX = [
     Endpoint("health", "get", _everyone(200)),
     Endpoint("schema", "get", DOCS),
@@ -255,6 +280,38 @@ MATRIX = [
         _expect(401, 403, 404, 200),
         kwargs=_someone_elses_event,
         data={"title": "Renamed"},
+    ),
+    Endpoint(
+        "organizer-ticket-type-list",
+        "get",
+        _expect(401, 403, 404, 200),
+        kwargs=_someone_elses_ticket_type_list,
+    ),
+    Endpoint(
+        "organizer-ticket-type-list",
+        "post",
+        _expect(401, 403, 404, 201),
+        kwargs=_someone_elses_ticket_type_list,
+        data=_ticket_type_fields,
+    ),
+    Endpoint(
+        "organizer-ticket-type-detail",
+        "get",
+        _expect(401, 403, 404, 200),
+        kwargs=_someone_elses_ticket_type,
+    ),
+    Endpoint(
+        "organizer-ticket-type-detail",
+        "patch",
+        _expect(401, 403, 404, 200),
+        kwargs=_someone_elses_ticket_type,
+        data={"name": "Renamed"},
+    ),
+    Endpoint(
+        "organizer-ticket-type-detail",
+        "delete",
+        _expect(401, 403, 404, 204),
+        kwargs=_someone_elses_ticket_type,
     ),
     Endpoint("organizer-category-list", "get", _expect(401, 403, 200, 200)),
     Endpoint("organizer-venue-list", "get", _expect(401, 403, 200, 200)),

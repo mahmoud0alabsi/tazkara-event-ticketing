@@ -1,15 +1,23 @@
 """An organizer's events, and the categories and venues they can choose from."""
 
 from django.db import transaction
+from django.utils.functional import cached_property
 from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework import generics
+from rest_framework.generics import get_object_or_404
 
+from apps.core.exceptions import Conflict
 from apps.core.permissions import IsApprovedOrganizer
 from apps.core.schema import error_response
 
-from .models import Category, Event, Venue
-from .permissions import OnlyOrganizersCreate, OwnsEvent
-from .serializers import CategorySerializer, EventSerializer, VenueSerializer
+from .models import Category, Event, TicketType, Venue
+from .permissions import OnlyOrganizersCreate, OwnsEvent, OwnsTicketType
+from .serializers import (
+    CategorySerializer,
+    EventSerializer,
+    TicketTypeSerializer,
+    VenueSerializer,
+)
 
 INVALID = error_response("The input is invalid.")
 NOT_SIGNED_IN = error_response("The access token is missing or invalid.")
@@ -17,6 +25,13 @@ NOT_ORGANIZER = error_response("The user is not an approved organizer or an admi
 CANNOT_CREATE = error_response("The user is not an approved organizer.")
 UNKNOWN_EVENT = error_response("There is no such event among those you may reach.")
 UNKNOWN_PAGE = error_response("There is no such page.")
+UNKNOWN_EVENT_OR_PAGE = error_response(
+    "There is no such event among those you may reach, or no such page."
+)
+UNKNOWN_TICKET_TYPE = error_response(
+    "There is no such event among those you may reach, or it has no such ticket type."
+)
+IN_USE = error_response("Tickets of this type are sold or held.")
 
 
 class OwnEventsMixin:
@@ -100,6 +115,131 @@ class EventDetailView(OwnEventsMixin, generics.RetrieveUpdateAPIView):
     @transaction.atomic
     def patch(self, request, *args, **kwargs):
         return super().patch(request, *args, **kwargs)
+
+
+class EventTicketTypesMixin:
+    """The ticket types of one event. Another organizer's event is missing.
+
+    Writes lock the event first, so that simultaneous ones cannot exceed its
+    capacity together.
+    """
+
+    permission_classes = [IsApprovedOrganizer, OwnsTicketType]
+    serializer_class = TicketTypeSerializer
+    queryset = TicketType.objects.all()
+
+    def _find_event(self, events):
+        events = OwnsEvent.scope(events, self.request.user)
+        return get_object_or_404(events, pk=self.kwargs["event_pk"])
+
+    @cached_property
+    def event(self):
+        return self._find_event(Event.objects.all())
+
+    def lock_event(self):
+        """Call inside a transaction, before reading anything that is checked."""
+        self.event = self._find_event(Event.objects.select_for_update())
+
+    def get_queryset(self):
+        return super().get_queryset().filter(event=self.event)
+
+
+@extend_schema_view(
+    get=extend_schema(
+        operation_id="organizer_ticket_types_list",
+        tags=["events"],
+        responses={
+            200: TicketTypeSerializer,
+            401: NOT_SIGNED_IN,
+            403: NOT_ORGANIZER,
+            404: UNKNOWN_EVENT_OR_PAGE,
+        },
+    ),
+    post=extend_schema(
+        operation_id="organizer_ticket_types_create",
+        tags=["events"],
+        responses={
+            201: TicketTypeSerializer,
+            400: INVALID,
+            401: NOT_SIGNED_IN,
+            403: NOT_ORGANIZER,
+            404: UNKNOWN_EVENT,
+        },
+    ),
+)
+class TicketTypeListView(EventTicketTypesMixin, generics.ListCreateAPIView):
+    """An event's ticket types, oldest first, or a new one."""
+
+    @transaction.atomic
+    def post(self, request, *args, **kwargs):
+        self.lock_event()
+        return super().post(request, *args, **kwargs)
+
+    def perform_create(self, serializer):
+        serializer.save(event=self.event)
+
+
+@extend_schema_view(
+    get=extend_schema(
+        operation_id="organizer_ticket_types_retrieve",
+        tags=["events"],
+        responses={
+            200: TicketTypeSerializer,
+            401: NOT_SIGNED_IN,
+            403: NOT_ORGANIZER,
+            404: UNKNOWN_TICKET_TYPE,
+        },
+    ),
+    patch=extend_schema(
+        operation_id="organizer_ticket_types_partial_update",
+        tags=["events"],
+        responses={
+            200: TicketTypeSerializer,
+            400: INVALID,
+            401: NOT_SIGNED_IN,
+            403: NOT_ORGANIZER,
+            404: UNKNOWN_TICKET_TYPE,
+        },
+    ),
+    delete=extend_schema(
+        operation_id="organizer_ticket_types_destroy",
+        tags=["events"],
+        responses={
+            204: None,
+            401: NOT_SIGNED_IN,
+            403: NOT_ORGANIZER,
+            404: UNKNOWN_TICKET_TYPE,
+            409: IN_USE,
+        },
+    ),
+)
+class TicketTypeDetailView(
+    EventTicketTypesMixin, generics.RetrieveUpdateDestroyAPIView
+):
+    """See, change or delete a ticket type."""
+
+    http_method_names = ["get", "patch", "delete", "head", "options"]
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        if self.request.method in ("PATCH", "DELETE"):
+            return queryset.select_for_update()
+        return queryset
+
+    @transaction.atomic
+    def patch(self, request, *args, **kwargs):
+        self.lock_event()
+        return super().patch(request, *args, **kwargs)
+
+    @transaction.atomic
+    def delete(self, request, *args, **kwargs):
+        self.lock_event()
+        return super().delete(request, *args, **kwargs)
+
+    def perform_destroy(self, instance):
+        if instance.sold_count or instance.held_count:
+            raise Conflict("A ticket type with sold or held tickets cannot be deleted.")
+        instance.delete()
 
 
 @extend_schema_view(
