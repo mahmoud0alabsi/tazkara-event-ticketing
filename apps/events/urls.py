@@ -3,6 +3,12 @@ from django.urls import path
 from . import views
 
 urlpatterns = [
+    path("events/", views.PublicEventListView.as_view(), name="event-list"),
+    path(
+        "events/<int:pk>/",
+        views.PublicEventDetailView.as_view(),
+        name="event-detail",
+    ),
     path(
         "organizer/events/",
         views.EventListView.as_view(),

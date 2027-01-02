@@ -1,12 +1,13 @@
-"""An organizer's events and door staff, and the categories and venues."""
+"""The public events, an organizer's events and door staff, categories and venues."""
 
 from django.db import transaction
 from django.http import Http404
+from django.utils import timezone
 from django.utils.functional import cached_property
 from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework import generics, status
 from rest_framework.generics import get_object_or_404
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 
 from apps.core.exceptions import Conflict
@@ -14,12 +15,20 @@ from apps.core.permissions import IsApprovedOrganizer
 from apps.core.schema import error_response
 
 from . import services
-from .models import Category, Event, EventStaff, TicketType, Venue
+from .models import (
+    Category,
+    Event,
+    EventStaff,
+    EventStatus,
+    TicketType,
+    Venue,
+)
 from .permissions import OnlyOrganizersCreate, OwnsEvent, OwnsTicketType
 from .serializers import (
     CategorySerializer,
     EventSerializer,
     EventStaffSerializer,
+    PublicEventSerializer,
     PublishEventSerializer,
     StaffInvitationAcceptSerializer,
     StatusChangeSerializer,
@@ -54,6 +63,52 @@ CANNOT_PUBLISH = error_response(
 )
 CANNOT_POSTPONE = error_response("The event is not published.")
 CANNOT_CANCEL = error_response("The event is not published or postponed.")
+NO_PUBLIC_EVENT = error_response("There is no such event.")
+
+
+class PublicEventsMixin:
+    """Events as anyone sees them, signed in or not."""
+
+    permission_classes = [AllowAny]
+    # No token is read, so that an expired one does not stop anyone browsing.
+    authentication_classes = []
+    serializer_class = PublicEventSerializer
+    queryset = Event.objects.select_related("category", "venue").prefetch_related(
+        "ticket_types"
+    )
+
+
+@extend_schema_view(
+    get=extend_schema(
+        operation_id="events_list",
+        tags=["events"],
+        responses={200: PublicEventSerializer, 404: UNKNOWN_PAGE},
+    )
+)
+class PublicEventListView(PublicEventsMixin, generics.ListAPIView):
+    """Published events that have not ended, soonest first."""
+
+    def get_queryset(self):
+        return (
+            super()
+            .get_queryset()
+            .filter(status=EventStatus.PUBLISHED, end__gt=timezone.now())
+            .order_by("start", "pk")
+        )
+
+
+@extend_schema_view(
+    get=extend_schema(
+        operation_id="events_retrieve",
+        tags=["events"],
+        responses={200: PublicEventSerializer, 404: NO_PUBLIC_EVENT},
+    )
+)
+class PublicEventDetailView(PublicEventsMixin, generics.RetrieveAPIView):
+    """A published, postponed or cancelled event, even one that has ended."""
+
+    def get_queryset(self):
+        return super().get_queryset().exclude(status=EventStatus.DRAFT)
 
 
 class OwnEventsMixin:

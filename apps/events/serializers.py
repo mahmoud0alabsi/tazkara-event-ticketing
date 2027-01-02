@@ -1,4 +1,4 @@
-"""Request and response bodies of the organizer's event endpoints."""
+"""Request and response bodies of the event endpoints."""
 
 from django.conf import settings
 from django.db.models import Sum
@@ -240,3 +240,77 @@ class VenueSerializer(serializers.ModelSerializer):
         model = Venue
         fields = ["id", "name", "address", "city", "capacity"]
         read_only_fields = ["name", "address", "city"]
+
+
+# The public bodies list their fields on their own, so that a field added for
+# organizers is not shown to everyone.
+
+
+class PublicVenueSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Venue
+        fields = ["id", "name", "address", "city"]
+        read_only_fields = fields
+
+
+class PublicTicketTypeSerializer(serializers.ModelSerializer):
+    price = serializers.IntegerField(
+        read_only=True,
+        min_value=1,
+        max_value=MAX_CAPACITY,
+        help_text="In the smallest unit of the currency, such as cents.",
+    )
+    currency = serializers.SerializerMethodField()
+    sales_start = serializers.DateTimeField(read_only=True)
+    sales_end = serializers.DateTimeField(read_only=True)
+    tickets_left = serializers.IntegerField(
+        read_only=True,
+        min_value=0,
+        max_value=MAX_CAPACITY,
+        help_text="Neither sold nor held. 0 means sold out, for now.",
+    )
+    sales_open = serializers.BooleanField(
+        read_only=True,
+        help_text=(
+            "Whether the event is published, the sale window is running and "
+            "tickets are left."
+        ),
+    )
+
+    class Meta:
+        model = TicketType
+        fields = [
+            "id",
+            "name",
+            "price",
+            "currency",
+            "sales_start",
+            "sales_end",
+            "tickets_left",
+            "sales_open",
+        ]
+        read_only_fields = ["name"]
+
+    def get_currency(self, ticket_type) -> str:
+        return settings.CURRENCY
+
+
+class PublicEventSerializer(serializers.ModelSerializer):
+    category = CategorySerializer(read_only=True)
+    venue = PublicVenueSerializer(read_only=True)
+    ticket_types = PublicTicketTypeSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = Event
+        fields = [
+            "id",
+            "title",
+            "description",
+            "category",
+            "venue",
+            "start",
+            "end",
+            "status",
+            "ticket_types",
+        ]
+        read_only_fields = ["title", "description", "start", "end", "status"]
