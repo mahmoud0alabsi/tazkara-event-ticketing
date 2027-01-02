@@ -7,12 +7,16 @@ from rest_framework import serializers
 
 from apps.core.currency import MINIMUM_CHARGES
 
-from .models import Category, Event, EventStaff, EventStatus, TicketType, Venue
+from .models import (
+    MAX_INTEGER,
+    Category,
+    Event,
+    EventStaff,
+    EventStatus,
+    TicketType,
+    Venue,
+)
 from .services import date_errors
-
-# Fixed, because Django's own limits differ between SQLite and PostgreSQL, and
-# the committed schema must not.
-MAX_CAPACITY = 2**31 - 1
 
 
 class OffsetDateTimeField(serializers.DateTimeField):
@@ -43,7 +47,7 @@ class EventSerializer(serializers.ModelSerializer):
     serializer_related_field = IdField
     start = OffsetDateTimeField()
     end = OffsetDateTimeField()
-    capacity = serializers.IntegerField(min_value=1, max_value=MAX_CAPACITY)
+    capacity = serializers.IntegerField(min_value=1, max_value=MAX_INTEGER)
 
     class Meta:
         model = Event
@@ -121,18 +125,18 @@ class TicketTypeSerializer(serializers.ModelSerializer):
     # Only a floor for the schema. The currency's minimum is checked in validate().
     price = serializers.IntegerField(
         min_value=1,
-        max_value=MAX_CAPACITY,
+        max_value=MAX_INTEGER,
         help_text="In the smallest unit of the currency, such as cents.",
     )
-    quantity = serializers.IntegerField(min_value=1, max_value=MAX_CAPACITY)
-    per_person_limit = serializers.IntegerField(min_value=1, max_value=MAX_CAPACITY)
+    quantity = serializers.IntegerField(min_value=1, max_value=MAX_INTEGER)
+    per_person_limit = serializers.IntegerField(min_value=1, max_value=MAX_INTEGER)
     sales_start = OffsetDateTimeField()
     sales_end = OffsetDateTimeField()
     sold_count = serializers.IntegerField(
-        read_only=True, min_value=0, max_value=MAX_CAPACITY
+        read_only=True, min_value=0, max_value=MAX_INTEGER
     )
     held_count = serializers.IntegerField(
-        read_only=True, min_value=0, max_value=MAX_CAPACITY
+        read_only=True, min_value=0, max_value=MAX_INTEGER
     )
 
     class Meta:
@@ -233,7 +237,7 @@ class CategorySerializer(serializers.ModelSerializer):
 
 class VenueSerializer(serializers.ModelSerializer):
     capacity = serializers.IntegerField(
-        read_only=True, min_value=1, max_value=MAX_CAPACITY
+        read_only=True, min_value=1, max_value=MAX_INTEGER
     )
 
     class Meta:
@@ -257,7 +261,7 @@ class PublicTicketTypeSerializer(serializers.ModelSerializer):
     price = serializers.IntegerField(
         read_only=True,
         min_value=1,
-        max_value=MAX_CAPACITY,
+        max_value=MAX_INTEGER,
         help_text="In the smallest unit of the currency, such as cents.",
     )
     currency = serializers.SerializerMethodField()
@@ -266,7 +270,7 @@ class PublicTicketTypeSerializer(serializers.ModelSerializer):
     tickets_left = serializers.IntegerField(
         read_only=True,
         min_value=0,
-        max_value=MAX_CAPACITY,
+        max_value=MAX_INTEGER,
         help_text="Neither sold nor held. 0 means sold out, for now.",
     )
     sales_open = serializers.BooleanField(

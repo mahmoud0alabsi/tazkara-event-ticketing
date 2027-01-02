@@ -201,6 +201,27 @@ one, is ignored. All paths are under `/api/v1/`.
 - Both values can be out of date by the time someone buys. Checkout, not built
   yet, must check them again while holding the event's lock.
 
+#### Filtering the list
+
+The list takes these optional query parameters. Every one given must match, and
+blank ones are ignored.
+
+| Parameter | Matches |
+| --- | --- |
+| `city` | The whole city name of the venue, ignoring case |
+| `date_from`, `date_to` | Events that start on or between these days (`YYYY-MM-DD`, UTC) |
+| `category` | A category id |
+| `price_min`, `price_max` | Events with one ticket type priced in this range, limits included |
+| `search` | Text anywhere in the title, ignoring case |
+
+- Dates look at the start only, so an event that began before `date_from` is left
+  out, even while it is in progress.
+- Prices are whole numbers in the smallest unit of `CURRENCY`. Every ticket type
+  counts, including sold-out ones and those not on sale.
+- An invalid value, such as an unknown category, gives a 400 that names the
+  parameter in `fields`.
+- On SQLite, ignoring case works for ASCII letters only.
+
 ### Events and venues
 
 An approved organizer creates, edits and publishes events. All paths are under
@@ -390,6 +411,9 @@ quotes.
 The script never overwrites an existing `.env`. Changing `SECRET_KEY` on a
 running site signs everyone out, including every token, and invalidates password
 reset and staff invitation links. Open invitations must be sent again.
+
+On PostgreSQL, a migration creates the `pg_trgm` extension for the event title
+search, so the database user needs `CREATE` permission on the database.
 
 ## Tests and checks
 
