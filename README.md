@@ -174,6 +174,33 @@ In `/admin/`, under **Organizer applications**:
 - A staff user who has decided an application cannot be deleted, only
   deactivated.
 
+### Public events
+
+Anyone can browse events. No account is needed, and a token, even an expired
+one, is ignored. All paths are under `/api/v1/`.
+
+| Endpoint | Success |
+| --- | --- |
+| `GET events/` | 200, paginated, 20 per page, soonest start first |
+| `GET events/{id}/` | 200 with the event |
+
+- The list has published events that have not ended, including ones in progress.
+- One event can also be opened if it is postponed, cancelled or over. A draft
+  gives the same 404 as an unknown id.
+- An event has `id`, `title`, `description`, `category` (`id`, `name`), `venue`
+  (`id`, `name`, `address`, `city`), `start`, `end`, `status` and
+  `ticket_types`.
+- A postponed event keeps its old dates until it is published again, so rely on
+  `status`.
+- A ticket type has `id`, `name`, `price` (in the smallest unit of `currency`),
+  `currency`, `sales_start`, `sales_end`, `tickets_left` and `sales_open`.
+- `tickets_left` counts the tickets neither sold nor held.
+- `sales_open` is true when the event is published, `sales_start` has passed,
+  `sales_end` has not, and tickets are left. Use `tickets_left: 0` to recognise a
+  sold-out type. Releasing a hold can reopen its sales.
+- Both values can be out of date by the time someone buys. Checkout, not built
+  yet, must check them again while holding the event's lock.
+
 ### Events and venues
 
 An approved organizer creates, edits and publishes events. All paths are under

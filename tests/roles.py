@@ -394,4 +394,8 @@ MATRIX = [
     ),
     Endpoint("organizer-category-list", "get", _expect(401, 403, 200, 200)),
     Endpoint("organizer-venue-list", "get", _expect(401, 403, 200, 200)),
+    Endpoint("event-list", "get", _everyone(200)),
+    Endpoint(
+        "event-detail", "get", _everyone(200), kwargs=_someone_elses_published_event
+    ),
 ]

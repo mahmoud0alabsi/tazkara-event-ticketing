@@ -2,6 +2,7 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
 from django.db import models
+from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
 from apps.accounts.fields import LowercaseEmailField
@@ -207,6 +208,20 @@ class TicketType(models.Model):
 
     def __str__(self):
         return self.name
+
+    @property
+    def tickets_left(self):
+        """Neither sold nor held. Checkout must ask while holding the event's lock."""
+        return max(self.quantity - self.sold_count - self.held_count, 0)
+
+    @property
+    def sales_open(self):
+        """Checkout must ask this while holding the event's lock."""
+        return (
+            self.event.sells_tickets
+            and self.sales_start <= timezone.now() < self.sales_end
+            and self.tickets_left > 0
+        )
 
 
 class EventStaff(models.Model):

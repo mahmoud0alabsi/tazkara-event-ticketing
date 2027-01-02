@@ -319,6 +319,73 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/v1/events/:
+    get:
+      operationId: events_list
+      description: Published events that have not ended, soonest first.
+      parameters:
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      tags:
+      - events
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedPublicEventList'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: There is no such page.
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/events/{id}/:
+    get:
+      operationId: events_retrieve
+      description: A published, postponed or cancelled event, even one that has ended.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - events
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicEvent'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: There is no such event.
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/v1/health/:
     get:
       operationId: health_retrieve
@@ -1765,6 +1832,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/EventStaff'
+    PaginatedPublicEventList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/PublicEvent'
     PaginatedTicketTypeList:
       type: object
       required:
@@ -1909,6 +1999,119 @@ components:
           maximum: 2147483647
           minimum: 0
           readOnly: true
+    PublicEvent:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        title:
+          type: string
+          readOnly: true
+        description:
+          type: string
+          readOnly: true
+        category:
+          allOf:
+          - $ref: '#/components/schemas/Category'
+          readOnly: true
+        venue:
+          allOf:
+          - $ref: '#/components/schemas/PublicVenue'
+          readOnly: true
+        start:
+          type: string
+          format: date-time
+          readOnly: true
+        end:
+          type: string
+          format: date-time
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/EventStatus'
+          readOnly: true
+        ticket_types:
+          type: array
+          items:
+            $ref: '#/components/schemas/PublicTicketType'
+          readOnly: true
+      required:
+      - category
+      - description
+      - end
+      - id
+      - start
+      - status
+      - ticket_types
+      - title
+      - venue
+    PublicTicketType:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+        price:
+          type: integer
+          maximum: 2147483647
+          minimum: 1
+          readOnly: true
+          description: In the smallest unit of the currency, such as cents.
+        currency:
+          type: string
+          readOnly: true
+        sales_start:
+          type: string
+          format: date-time
+          readOnly: true
+        sales_end:
+          type: string
+          format: date-time
+          readOnly: true
+        tickets_left:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          readOnly: true
+          description: Neither sold nor held. 0 means sold out, for now.
+        sales_open:
+          type: boolean
+          readOnly: true
+          description: Whether the event is published, the sale window is running
+            and tickets are left.
+      required:
+      - currency
+      - id
+      - name
+      - price
+      - sales_end
+      - sales_open
+      - sales_start
+      - tickets_left
+    PublicVenue:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+        address:
+          type: string
+          readOnly: true
+        city:
+          type: string
+          readOnly: true
+      required:
+      - address
+      - city
+      - id
+      - name
     PublishEvent:
       type: object
       description: The body of a move to another status.
