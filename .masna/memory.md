@@ -4,7 +4,7 @@ request. You can edit or delete any line, and a deleted line does not come back.
 
 ## Everywhere
 - [m1] SECRET_KEY must be read with os.environ.get after read_env, because read_env treats a leading '$' as a variable reference and breaks startup. (review finding, task 21)
-- [m3] Owner decided on SQLite as the database and an enabled Django admin; do not switch database or disable admin without asking the owner. (your plan note, task 21)
+- [m3] Owner decided on PostgreSQL in Docker Compose and CI (SQLite only outside Docker) and an enabled Django admin; do not switch database or disable admin without asking the owner. (your plan note, task 21)
 
 ## apps/accounts/**
 - [m2] User emails are case-insensitive: normalise in the email field's get_prep_value so lookups and writes match. A CheckConstraint alone is not enough. (review finding, task 21)
