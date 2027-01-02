@@ -4,6 +4,7 @@ from django.db import transaction
 from django.http import Http404
 from django.utils import timezone
 from django.utils.functional import cached_property
+from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework import generics, status
 from rest_framework.generics import get_object_or_404
@@ -15,6 +16,7 @@ from apps.core.permissions import IsApprovedOrganizer
 from apps.core.schema import error_response
 
 from . import services
+from .filters import PublicEventFilter
 from .models import (
     Category,
     Event,
@@ -82,11 +84,14 @@ class PublicEventsMixin:
     get=extend_schema(
         operation_id="events_list",
         tags=["events"],
-        responses={200: PublicEventSerializer, 404: UNKNOWN_PAGE},
+        responses={200: PublicEventSerializer, 400: INVALID, 404: UNKNOWN_PAGE},
     )
 )
 class PublicEventListView(PublicEventsMixin, generics.ListAPIView):
     """Published events that have not ended, soonest first."""
+
+    filter_backends = [DjangoFilterBackend]
+    filterset_class = PublicEventFilter
 
     def get_queryset(self):
         return (

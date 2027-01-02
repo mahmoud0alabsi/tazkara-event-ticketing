@@ -324,12 +324,51 @@ paths:
       operationId: events_list
       description: Published events that have not ended, soonest first.
       parameters:
+      - in: query
+        name: category
+        schema:
+          type: integer
+        description: A category id.
+      - in: query
+        name: city
+        schema:
+          type: string
+        description: The venue's city, in any case.
+      - in: query
+        name: date_from
+        schema:
+          type: string
+          format: date
+        description: Starts on this day (UTC) or later.
+      - in: query
+        name: date_to
+        schema:
+          type: string
+          format: date
+        description: Starts on this day (UTC) or earlier.
       - name: page
         required: false
         in: query
         description: A page number within the paginated result set.
         schema:
           type: integer
+      - in: query
+        name: price_max
+        schema:
+          type: integer
+        description: Has a ticket type at this price or less, in the smallest currency
+          unit.
+      - in: query
+        name: price_min
+        schema:
+          type: integer
+        description: Has a ticket type at this price or more, in the smallest currency
+          unit.
+      - in: query
+        name: search
+        schema:
+          type: string
+        description: Text found anywhere in the title, in any case.
       tags:
       - events
       security:
@@ -341,6 +380,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/PaginatedPublicEventList'
           description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: The input is invalid.
         '404':
           content:
             application/json:

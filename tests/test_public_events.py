@@ -1,10 +1,12 @@
-from datetime import timedelta
+import os
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
+from drf_spectacular.generators import SchemaGenerator
 
 from apps.accounts.models import User
 from apps.events.models import Category, Event, EventStatus, TicketType, Venue
@@ -253,3 +255,259 @@ def test_list_query_count_does_not_grow(client, make_event):
         make_ticket_type(event, name="VIP")
 
     assert count_queries() == one == 3
+
+
+def found(client, **query):
+    response = list_events(client, **query)
+    assert response.status_code == 200, response.json()
+    return [event["id"] for event in response.json()["results"]]
+
+
+def at(start):
+    return {"start": start, "end": start + timedelta(hours=2)}
+
+
+def make_venue(city):
+    return Venue.objects.create(
+        name="Dome", address="2 Sea Rd", city=city, capacity=500
+    )
+
+
+@pytest.mark.parametrize("city", ["cairo", "CAIRO", "Cairo"])
+def test_city_ignores_case_and_matches_the_whole_name(client, make_event, city):
+    event = make_event()
+    make_event(venue=make_venue("Alexandria"))
+    make_event(venue=make_venue("New Cairo"))
+
+    assert found(client, city=city) == [event.pk]
+
+
+def test_dates_include_both_whole_days_in_utc(client, make_event):
+    first = datetime(2099, 3, 10, tzinfo=UTC)
+    last = datetime(2099, 3, 12, 23, 59, 59, 999999, tzinfo=UTC)
+    tick = timedelta(microseconds=1)
+    before = make_event(**at(first - tick))
+    opening = make_event(**at(first))
+    closing = make_event(**at(last))
+    after = make_event(**at(last + tick))
+
+    assert found(client, date_from="2099-03-10") == [opening.pk, closing.pk, after.pk]
+    assert found(client, date_to="2099-03-12") == [before.pk, opening.pk, closing.pk]
+    assert found(client, date_from="2099-03-10", date_to="2099-03-12") == [
+        opening.pk,
+        closing.pk,
+    ]
+
+
+def test_category(client, make_event):
+    sport = Category.objects.create(name="Sport")
+    make_event()
+    match = make_event(category=sport)
+
+    assert found(client, category=sport.pk) == [match.pk]
+
+
+@pytest.mark.parametrize(
+    ("query", "prices"),
+    [
+        ({"price_min": 2000}, [2000, 5000, 5001]),
+        ({"price_max": 5000}, [1999, 2000, 5000]),
+        ({"price_min": 2000, "price_max": 5000}, [2000, 5000]),
+        ({"price_min": 5000, "price_max": 2000}, []),
+    ],
+)
+def test_price_range_includes_its_limits(client, make_event, query, prices):
+    events = {}
+    for price in (1999, 2000, 5000, 5001):
+        events[price] = make_event()
+        make_ticket_type(events[price], price=price)
+    make_event()  # Without ticket types, so without a price.
+
+    assert found(client, **query) == [events[price].pk for price in prices]
+
+
+def test_one_ticket_type_must_meet_both_price_limits(client, make_event):
+    event = make_event()
+    make_ticket_type(event, price=500)
+    make_ticket_type(event, name="VIP", price=10000)
+
+    assert found(client, price_min=2000, price_max=5000) == []
+
+
+def test_several_matching_ticket_types_list_the_event_once(client, make_event):
+    event = make_event()
+    for price in (2000, 3000, 4000):
+        make_ticket_type(event, price=price)
+
+    body = list_events(client, price_min=2000, price_max=5000).json()
+
+    assert body["count"] == 1
+    assert [row["id"] for row in body["results"]] == [event.pk]
+
+
+def test_search_finds_part_of_a_title_in_any_case(client, make_event):
+    match = make_event(title="Summer Jazz Night")
+    make_event(title="Book fair", description="jazz")
+
+    assert found(client, search="jAzZ") == [match.pk]
+
+
+def test_search_takes_wildcards_as_plain_characters(client, make_event):
+    match = make_event(title="100% cotton")
+    make_event(title="100 years")
+
+    assert found(client, search="0%") == [match.pk]
+    assert found(client, search="_") == []
+
+
+def test_filters_combine_with_and(client, make_event):
+    sport = Category.objects.create(name="Sport")
+    elsewhere = make_venue("Alexandria")
+    start = datetime(2099, 3, 10, 18, tzinfo=UTC)
+    wanted = {"title": "Cup final", "category": sport, **at(start)}
+
+    def make(price=3000, **changes):
+        event = make_event(**{**wanted, **changes})
+        make_ticket_type(event, price=price)
+        return event
+
+    match = make()
+    make(title="Book fair")
+    make(category=Category.objects.get(name="Music"))
+    make(venue=elsewhere)
+    make(**at(start + timedelta(days=5)))
+    make(**at(start - timedelta(days=5)))
+    make(price=100)
+    make(price=9000)
+
+    assert found(
+        client,
+        city="cairo",
+        date_from="2099-03-10",
+        date_to="2099-03-10",
+        category=sport.pk,
+        price_min=2000,
+        price_max=5000,
+        search="cup",
+    ) == [match.pk]
+
+
+def test_pagination_keeps_the_filters(client, make_event):
+    matches = [make_event(title="Jazz").pk for _ in range(21)]
+    make_event(title="Rock")
+
+    first = list_events(client, search="jazz").json()
+    second = client.get(first["next"]).json()
+
+    assert first["count"] == second["count"] == 21
+    assert "search=jazz" in first["next"]
+    assert [row["id"] for row in second["results"]] == matches[-1:]
+
+
+def test_filters_never_reveal_hidden_events(client, make_event):
+    hidden = [
+        make_event(status=status)
+        for status in (EventStatus.DRAFT, EventStatus.POSTPONED, EventStatus.CANCELLED)
+    ]
+    hidden.append(make_event(starts_in=-timedelta(days=1)))
+    for event in hidden:
+        make_ticket_type(event)
+
+    assert (
+        found(
+            client,
+            city="cairo",
+            category=hidden[0].category_id,
+            date_from="2000-01-01",
+            price_min=1,
+            search="launch",
+        )
+        == []
+    )
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("date_from", "tomorrow"),
+        ("date_from", "2099-02-30"),
+        ("date_from", "03/10/2099"),
+        ("date_to", "2099-3-1"),
+        ("date_to", "20990310"),
+        ("date_to", "2099-03-10T10:00:00Z"),
+        ("price_min", "5.5"),
+        ("price_min", "-1"),
+        ("price_max", "cheap"),
+        ("price_max", str(2**31)),
+        ("price_max", "9" * 5000),
+        ("category", "999999"),
+        ("category", str(10**30)),
+        ("category", "1e999"),
+        ("category", "music"),
+        ("city", "Cai\x00ro"),
+        ("search", "\x00"),
+    ],
+)
+def test_an_invalid_value_names_its_parameter(client, name, value):
+    response = list_events(client, **{name: value})
+
+    assert response.status_code == 400
+    body = response.json()
+    assert body["code"] == "invalid"
+    assert list(body["fields"]) == [name]
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        {"date_to": "9999-12-31"},
+        {"date_from": "0001-01-01"},
+        {"price_max": str(2**31 - 1)},
+        dict.fromkeys(
+            [
+                "city",
+                "date_from",
+                "date_to",
+                "category",
+                "price_min",
+                "price_max",
+                "search",
+            ],
+            "",
+        ),
+    ],
+)
+def test_extreme_and_blank_values_are_accepted(client, make_event, query):
+    event = make_event()
+    make_ticket_type(event)
+
+    assert found(client, **query) == [event.pk]
+
+
+def test_the_schema_documents_the_filters():
+    operation = SchemaGenerator().get_schema(public=True)["paths"]["/api/v1/events/"]
+
+    parameters = {
+        p["name"]: p["schema"]["type"] for p in operation["get"]["parameters"]
+    }
+    assert parameters == {
+        "page": "integer",
+        "city": "string",
+        "date_from": "string",
+        "date_to": "string",
+        "category": "integer",
+        "price_min": "integer",
+        "price_max": "integer",
+        "search": "string",
+    }
+    assert "400" in operation["get"]["responses"]
+
+
+@pytest.mark.skipif(
+    not os.environ.get("TEST_DATABASE_URL"), reason="TEST_DATABASE_URL is not set"
+)
+def test_the_title_search_has_its_index():
+    with connection.cursor() as cursor:
+        indexes = connection.introspection.get_constraints(cursor, "events_event")
+
+    assert indexes["events_event_title_trgm"]["type"] == "gin"

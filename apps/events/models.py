@@ -2,10 +2,15 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
 from django.db import models
+from django.db.models.functions import Upper
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
 from apps.accounts.fields import LowercaseEmailField
+
+# The largest value a positive integer column holds. Fixed, because Django's own
+# limits differ between SQLite and PostgreSQL, and the committed schema must not.
+MAX_INTEGER = 2**31 - 1
 
 
 class EventStatus(models.TextChoices):
@@ -47,6 +52,8 @@ class Venue(models.Model):
         verbose_name = _("venue")
         verbose_name_plural = _("venues")
         ordering = ["name", "pk"]
+        # For the public list's city filter, which ignores case.
+        indexes = [models.Index(Upper("city"), name="events_venue_city_upper")]
 
     def __str__(self):
         return f"{self.name}, {self.city}"
@@ -101,6 +108,9 @@ class Event(models.Model):
         verbose_name = _("event")
         verbose_name_plural = _("events")
         ordering = ["start", "pk"]
+        indexes = [
+            models.Index(fields=["status", "start"], name="events_event_status_start")
+        ]
         constraints = [
             models.CheckConstraint(
                 condition=models.Q(end__gt=models.F("start")),
@@ -181,6 +191,11 @@ class TicketType(models.Model):
         verbose_name = _("ticket type")
         verbose_name_plural = _("ticket types")
         ordering = ["pk"]
+        indexes = [
+            models.Index(
+                fields=["event", "price"], name="events_tickettype_event_price"
+            )
+        ]
         constraints = [
             models.CheckConstraint(
                 condition=models.Q(
