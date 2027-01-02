@@ -28,7 +28,7 @@ rules:
 
 # Tripwires: any hit means a human must review, whatever the tier.
 # Built-ins always apply too: .masna/**, CODEOWNERS, .github/workflows/**,
-# AGENTS.md, CLAUDE.md, .claude/**, .cursor/**, .codex/**, .opencode/**, opencode.json(c).
+# MASNA.md, AGENTS.md, CLAUDE.md, .claude/**, .cursor/**, .codex/**, .opencode/**, opencode.json(c).
 tripwires:
   - name: database
     paths: ["**/migrations/**", "**/*.sql"]
@@ -36,6 +36,12 @@ tripwires:
   - name: auth-and-payments
     paths: ["**/auth/**", "**/accounts/**", "**/payments/**", "**/billing/**", "**/orders/**", "**/refunds/**", "**/payouts/**", "**/tickets/**", "**/permissions.py", "**/middleware*.py", "**/settings*.py"]
     reason: security and money paths
+  - name: access-and-money-code
+    paths: ["**/tokens.py", "**/admin.py", "apps/organizers/**", "apps/core/currency.py"]
+    reason: invite links, admin actions, organizer approval and prices
+  - name: guard-tests
+    paths: ["tests/roles.py", "tests/test_permissions.py", "tests/test_auth.py", "tests/test_event_staff.py", "tests/test_api_defaults.py", "tests/test_settings.py"]
+    reason: the tests that guard access, sign-in and security defaults
   - name: secrets-and-env
     paths: ["**/.env*", "**/secrets/**"]
   - name: infra
@@ -59,6 +65,12 @@ require_checks: true
 # PRs from these authors always need a human.
 always_human_authors: []
 
+content_tripwires:
+  - name: public-endpoint
+    added: 'AllowAny|csrf_exempt|authentication_classes\s*=\s*(\[\]|\(\))'
+    paths: ["apps/**", "config/**"]
+    reason: opens an endpoint without sign-in or CSRF protection
+
 # Optional LLM classifier: can raise the tier, never lower it.
 llm:
   enabled: false
@@ -67,7 +79,7 @@ llm:
 # Visual check (factory pipeline only): when a task changes the UI, opens the changed screens before the review,
 # sends anything newly cut off back to be fixed, and puts before/after screenshots in the PR.
 # Uncomment to turn it on (each UI change then spends up to timeout_seconds in Docker); the test receipt and plan checklist need no setup.
-# Images go on the masna/proof branch of this repo and are removed when the task's PR closes.
+# Images go on the masna/proof branch of this repo and stay there, so merged PRs keep showing them.
 # proof:
 #   screenshots:
 #     ui_paths: ["apps/**/templates/**", "**/*.css"]
@@ -78,6 +90,18 @@ llm:
 #     # timeout_seconds: 300     # for both sides together
 
 pipeline:
-  # Both skip until the Python project exists (pyproject.toml).
-  install_command: "if [ -f pyproject.toml ]; then uv sync; fi"
-  test_command: "if [ -f pyproject.toml ]; then uv run pytest; fi"
+  install_command: "uv sync --locked"
+  # Lint and missing migrations fail here, not first on GitHub.
+  test_command: "uv run ruff check && uv run ruff format --check && uv run python manage.py makemigrations --check --settings=tests.settings && uv run pytest"
+  # The same PostgreSQL and Redis as .github/workflows/ci.yml, started for the test run only.
+  services:
+    postgres:
+      image: postgres:18
+      env: { POSTGRES_DB: tazkara, POSTGRES_USER: tazkara, POSTGRES_PASSWORD: ci-only }
+      ready: "pg_isready -h 127.0.0.1 -U tazkara -d tazkara"
+    redis:
+      image: redis:8-alpine
+      ready: "redis-cli ping"
+  env:
+    TEST_DATABASE_URL: "postgres://tazkara:ci-only@postgres:5432/tazkara"
+    TEST_REDIS_URL: "redis://redis:6379/0"
